@@ -1,0 +1,23 @@
+{
+  "anio": 2027,
+  "fuente": "feriados.cl, contrastado con api.boostr.cl, api.roison.cl y date.nager.at",
+  "feriados": [
+    {"fecha": "2027-01-01", "nombre": "Año Nuevo", "tipo": "civil", "irrenunciable": true, "leyes": ["Ley 2.977", "Ley 19.973"]},
+    {"fecha": "2027-03-26", "nombre": "Viernes Santo", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-03-27", "nombre": "Sábado Santo", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-05-01", "nombre": "Día Nacional del Trabajo", "tipo": "civil", "irrenunciable": true, "leyes": ["Código del Trabajo", "Ley 19.973"]},
+    {"fecha": "2027-05-21", "nombre": "Día de las Glorias Navales", "tipo": "civil", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-06-21", "nombre": "Día Nacional de los Pueblos Indígenas", "tipo": "civil", "irrenunciable": false, "leyes": ["Ley 21.357"]},
+    {"fecha": "2027-06-28", "nombre": "San Pedro y San Pablo", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977", "Ley 18.432", "Ley 19.668"]},
+    {"fecha": "2027-07-16", "nombre": "Día de la Virgen del Carmen", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 20.148"]},
+    {"fecha": "2027-08-15", "nombre": "Asunción de la Virgen", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-09-17", "nombre": "Feriado adicional de Fiestas Patrias", "tipo": "civil", "irrenunciable": false, "leyes": ["Ley 20.983"]},
+    {"fecha": "2027-09-18", "nombre": "Independencia Nacional", "tipo": "civil", "irrenunciable": true, "leyes": ["Ley 2.977", "Ley 19.973"]},
+    {"fecha": "2027-09-19", "nombre": "Día de las Glorias del Ejército", "tipo": "civil", "irrenunciable": true, "leyes": ["Ley 2.977", "Ley 20.629"]},
+    {"fecha": "2027-10-11", "nombre": "Encuentro de Dos Mundos", "tipo": "civil", "irrenunciable": false, "leyes": ["Ley 3.810", "Ley 19.668"]},
+    {"fecha": "2027-10-31", "nombre": "Día de las Iglesias Evangélicas y Protestantes", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 20.299"]},
+    {"fecha": "2027-11-01", "nombre": "Día de Todos los Santos", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-12-08", "nombre": "Inmaculada Concepción", "tipo": "religioso", "irrenunciable": false, "leyes": ["Ley 2.977"]},
+    {"fecha": "2027-12-25", "nombre": "Navidad", "tipo": "religioso", "irrenunciable": true, "leyes": ["Ley 2.977", "Ley 19.973"]}
+  ]
+}
