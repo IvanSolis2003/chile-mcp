@@ -43,6 +43,6 @@ Generado con `scripts/verify_sources.sh` el 2026-12-08T19:14:31Z en `Linux x86_6
 
 ## Decisiones
 
-- Indicadores: plan B. La fuente principal pasa a ser la API BDE del Banco Central, que pide cuenta y token. Su servidor responde desde la instancia, pero la API no se ha probado con credenciales. `mindicador.cl` respondió HTTP 500.
+- Indicadores: plan B. La fuente principal pasa a ser la API BDE del Banco Central, que pide cuenta y token. El 2026-12-08 entregó UF, UTM, dólar, euro e IPC con token desde el equipo de desarrollo; falta probarla con token desde la instancia. El token va en la variable `BDE_TOKEN` y dura un año. `mindicador.cl` respondió HTTP 500.
 - Feriados: plan B. Datos propios versionados en el repositorio y contrastados con el calendario oficial. `apis.digital.gob.cl` no existe en DNS.
 - Territorio: plan B. Datos propios versionados en el repositorio a partir de los códigos territoriales de SUBDERE. `apis.digital.gob.cl` no existe en DNS.
