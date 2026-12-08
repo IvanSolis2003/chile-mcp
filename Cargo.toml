@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/core",
+    "crates/providers",
+    "crates/mcp",
+    "crates/rest",
+    "crates/server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+proptest = "=1.12.0"
+thiserror = "=2.0.21"
