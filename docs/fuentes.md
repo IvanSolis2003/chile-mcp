@@ -44,5 +44,5 @@ Generado con `scripts/verify_sources.sh` el 2026-12-08T19:14:31Z en `Linux x86_6
 ## Decisiones
 
 - Indicadores: plan B. La fuente principal pasa a ser la API BDE del Banco Central, que pide cuenta y token. El 2026-12-08 entregó UF, UTM, dólar, euro e IPC con token desde el equipo de desarrollo; falta probarla con token desde la instancia. El token va en la variable `BDE_TOKEN` y dura un año. `mindicador.cl` respondió HTTP 500.
-- Feriados: plan B. Datos propios versionados en el repositorio y contrastados con el calendario oficial. `apis.digital.gob.cl` no existe en DNS.
+- Feriados: plan B. Datos propios en `data/feriados/`, tomados de feriados.cl y contrastados el 2026-12-08 con api.boostr.cl, api.roison.cl y date.nager.at, que coinciden en todas las fechas. Ninguna es oficial: cada año se revisa a mano contra el calendario oficial antes de publicarlo. Solo incluye feriados nacionales; quedan fuera el 7 de junio (Arica y Parinacota) y el 20 de agosto (Chillán y Chillán Viejo). Para comparar con una API en vivo: `cargo test -p chile-providers --test feriados_en_vivo -- --ignored`. `apis.digital.gob.cl` no existe en DNS.
 - Territorio: plan B. Datos propios versionados en el repositorio a partir de los códigos territoriales de SUBDERE. `apis.digital.gob.cl` no existe en DNS.
