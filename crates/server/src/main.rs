@@ -1,21 +1,32 @@
+use std::net::SocketAddr;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use chile_core::indicadores::{ErrorIndicador, convertir_monto, obtener_indicador};
+use chile_mcp::{ConfiguracionHttp, router_http, servir_http, servir_stdio};
 use chile_providers::{BancoCentral, ConCache, ConfiguracionBde, Respaldo};
 use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+
+const LARGO_MINIMO_TOKEN: usize = 16;
 
 const USO: &str = "uso:
   chile-server indicador <uf|utm|dolar|euro|ipc> [AAAA-MM-DD]
-  chile-server convertir <monto> <de> <a> [AAAA-MM-DD]";
+  chile-server convertir <monto> <de> <a> [AAAA-MM-DD]
+  chile-server http
+  chile-server stdio";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
     match ejecutar(&argumentos).await {
         Ok(salida) => {
-            println!("{salida}");
+            if let Some(salida) = salida {
+                println!("{salida}");
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -53,8 +64,88 @@ fn fuente() -> anyhow::Result<ConCache<BancoCentral>> {
     Ok(ConCache::nuevo(proveedor, Respaldo::abrir(ruta)?))
 }
 
-async fn ejecutar(argumentos: &[String]) -> anyhow::Result<String> {
+fn iniciar_registro() {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_max_level(tracing::Level::INFO)
+        .init();
+}
+
+fn variable(nombre: &str) -> Option<String> {
+    std::env::var(nombre).ok().filter(|valor| !valor.is_empty())
+}
+
+fn configuracion_http() -> anyhow::Result<ConfiguracionHttp> {
+    let token = variable("CHILE_MCP_TOKEN")
+        .context("falta la variable CHILE_MCP_TOKEN para proteger el servidor HTTP")?;
+    if token.len() < LARGO_MINIMO_TOKEN {
+        bail!("CHILE_MCP_TOKEN debe tener al menos {LARGO_MINIMO_TOKEN} caracteres");
+    }
+    let direccion = variable("CHILE_MCP_DIRECCION").unwrap_or_else(|| "127.0.0.1:8080".to_string());
+    let hosts =
+        variable("CHILE_MCP_HOSTS").unwrap_or_else(|| "localhost,127.0.0.1,::1".to_string());
+
+    Ok(ConfiguracionHttp {
+        direccion: direccion
+            .parse::<SocketAddr>()
+            .with_context(|| format!("la dirección '{direccion}' no es válida"))?,
+        hosts_permitidos: hosts
+            .split(',')
+            .map(str::trim)
+            .filter(|host| !host.is_empty())
+            .map(String::from)
+            .collect(),
+        token,
+    })
+}
+
+async fn esperar_senal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminar) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = terminar.recv() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+async fn servir_por_http() -> anyhow::Result<()> {
+    iniciar_registro();
+    let configuracion = configuracion_http()?;
+    let cancelacion = CancellationToken::new();
+    let router = router_http(Arc::new(fuente()?), &configuracion, cancelacion.clone());
+    let escucha = TcpListener::bind(configuracion.direccion)
+        .await
+        .with_context(|| format!("no se pudo abrir {}", configuracion.direccion))?;
+    tracing::info!(direccion = %configuracion.direccion, "servidor MCP escuchando en /mcp");
+
+    let senal = cancelacion.clone();
+    tokio::spawn(async move {
+        esperar_senal().await;
+        senal.cancel();
+    });
+
+    servir_http(escucha, router, cancelacion).await?;
+    Ok(())
+}
+
+async fn ejecutar(argumentos: &[String]) -> anyhow::Result<Option<String>> {
     let salida = match argumentos {
+        [orden] if orden == "http" => {
+            servir_por_http().await?;
+            return Ok(None);
+        }
+        [orden] if orden == "stdio" => {
+            iniciar_registro();
+            servir_stdio(Arc::new(fuente()?)).await?;
+            return Ok(None);
+        }
         [orden, codigo, resto @ ..] if orden == "indicador" && resto.len() <= 1 => {
             let valor = obtener_indicador(
                 &fuente()?,
@@ -82,5 +173,5 @@ async fn ejecutar(argumentos: &[String]) -> anyhow::Result<String> {
         _ => bail!(USO),
     };
 
-    Ok(salida)
+    Ok(Some(salida))
 }

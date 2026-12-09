@@ -1,0 +1,382 @@
+use std::sync::Arc;
+
+use chile_core::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion};
+use chile_mcp::ServidorChile;
+use chrono::{DateTime, NaiveDate};
+use rmcp::model::{CallToolRequestParams, CallToolResult};
+use rmcp::service::RunningService;
+use rmcp::{RoleClient, ServiceExt};
+use rust_decimal::Decimal;
+use serde_json::{Value, json};
+
+struct FuenteFija {
+    disponible: bool,
+}
+
+impl FuenteIndicadores for FuenteFija {
+    async fn leer(
+        &self,
+        indicador: Indicador,
+        fecha: Option<NaiveDate>,
+        hoy: NaiveDate,
+    ) -> Result<Lectura, ErrorIndicador> {
+        if !self.disponible {
+            return Err(ErrorIndicador::FuenteNoDisponible(
+                "sin conexión de prueba".to_string(),
+            ));
+        }
+        let valor = match indicador {
+            Indicador::Uf => Decimal::new(3_948_565, 2),
+            Indicador::Utm => Decimal::new(69_000, 0),
+            Indicador::Dolar => Decimal::new(900, 0),
+            Indicador::Euro => Decimal::new(1_000, 0),
+            Indicador::Ipc => Decimal::new(3, 1),
+        };
+
+        Ok(Lectura {
+            observacion: Observacion {
+                fecha: fecha.unwrap_or(hoy),
+                valor,
+            },
+            fuente: "fija".to_string(),
+            dato_en: DateTime::UNIX_EPOCH,
+            dato_en_cache: false,
+            aviso: None,
+        })
+    }
+}
+
+async fn cliente(disponible: bool) -> RunningService<RoleClient, ()> {
+    let (servidor, cliente) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        if let Ok(servicio) = ServidorChile::nuevo(Arc::new(FuenteFija { disponible }))
+            .serve(servidor)
+            .await
+        {
+            let _ = servicio.waiting().await;
+        }
+    });
+
+    ().serve(cliente).await.unwrap()
+}
+
+async fn llamar(
+    cliente: &RunningService<RoleClient, ()>,
+    herramienta: &'static str,
+    argumentos: Value,
+) -> CallToolResult {
+    cliente
+        .call_tool(
+            CallToolRequestParams::new(herramienta)
+                .with_arguments(argumentos.as_object().unwrap().clone()),
+        )
+        .await
+        .unwrap()
+}
+
+fn contenido(resultado: &CallToolResult) -> &Value {
+    resultado.structured_content.as_ref().unwrap()
+}
+
+fn assert_exito(resultado: &CallToolResult) -> &Value {
+    assert_eq!(resultado.is_error, Some(false), "{resultado:?}");
+    contenido(resultado)
+}
+
+fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
+    assert_eq!(resultado.is_error, Some(true), "{resultado:?}");
+    assert_eq!(contenido(resultado)["codigo"], codigo);
+    assert!(contenido(resultado)["mensaje"].is_string());
+    contenido(resultado)
+}
+
+#[tokio::test]
+async fn publica_las_nueve_herramientas_con_descripcion() {
+    let cliente = cliente(true).await;
+    let herramientas = cliente.list_all_tools().await.unwrap();
+
+    let mut nombres: Vec<&str> = herramientas.iter().map(|h| h.name.as_ref()).collect();
+    nombres.sort_unstable();
+    assert_eq!(
+        nombres,
+        [
+            "buscar_comuna",
+            "convertir_monto",
+            "es_dia_habil",
+            "es_feriado",
+            "listar_comunas",
+            "listar_feriados",
+            "obtener_indicador",
+            "sumar_dias_habiles",
+            "validar_rut",
+        ]
+    );
+    for herramienta in &herramientas {
+        assert!(
+            herramienta
+                .description
+                .as_deref()
+                .is_some_and(|d| !d.is_empty()),
+            "{} sin descripción",
+            herramienta.name
+        );
+        assert_eq!(herramienta.input_schema["type"], "object");
+    }
+}
+
+#[tokio::test]
+async fn validar_rut_responde_con_fuente_y_fecha() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "validar_rut", json!({"rut": "12345678-5"})).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["valido"], true);
+    assert_eq!(datos["rut"], "12.345.678-5");
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn validar_rut_con_digito_incorrecto_da_rut_invalido() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "validar_rut", json!({"rut": "12.345.678-9"})).await;
+    let datos = assert_error(&resultado, "RUT_INVALIDO");
+    assert!(!datos.to_string().contains("12.345.678"));
+}
+
+#[tokio::test]
+async fn obtener_indicador_entrega_valor_fuente_y_consulta() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "obtener_indicador",
+        json!({"indicador": "uf", "fecha": "2026-12-01"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["valor"], "39485.65");
+    assert_eq!(datos["fecha_vigencia"], "2026-12-01");
+    assert_eq!(datos["fuente"], "fija");
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn obtener_indicador_rechaza_parametros_invalidos() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "obtener_indicador", json!({"indicador": "oro"})).await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+    let resultado = llamar(
+        &cliente,
+        "obtener_indicador",
+        json!({"indicador": "uf", "fecha": "01-12-2026"}),
+    )
+    .await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+}
+
+#[tokio::test]
+async fn obtener_indicador_informa_fuente_no_disponible() {
+    let cliente = cliente(false).await;
+    let resultado = llamar(&cliente, "obtener_indicador", json!({"indicador": "dolar"})).await;
+    assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn obtener_indicador_rechaza_fecha_futura() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "obtener_indicador",
+        json!({"indicador": "dolar", "fecha": "2999-01-01"}),
+    )
+    .await;
+    assert_error(&resultado, "FECHA_FUERA_DE_RANGO");
+}
+
+#[tokio::test]
+async fn convertir_monto_acepta_numero_y_texto() {
+    let cliente = cliente(true).await;
+    for monto in [json!(2), json!("2")] {
+        let resultado = llamar(
+            &cliente,
+            "convertir_monto",
+            json!({"monto": monto, "de": "UF", "a": "CLP"}),
+        )
+        .await;
+        let datos = assert_exito(&resultado);
+        assert_eq!(datos["resultado"], "78971.3");
+        assert!(datos["fuente"].is_string());
+        assert!(datos["consultado_en"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn convertir_monto_rechaza_monto_y_unidad_invalidos() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "convertir_monto",
+        json!({"monto": "mucho", "de": "UF", "a": "CLP"}),
+    )
+    .await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+    let resultado = llamar(
+        &cliente,
+        "convertir_monto",
+        json!({"monto": 1, "de": "UF", "a": "BTC"}),
+    )
+    .await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+}
+
+#[tokio::test]
+async fn convertir_monto_informa_fuente_no_disponible() {
+    let cliente = cliente(false).await;
+    let resultado = llamar(
+        &cliente,
+        "convertir_monto",
+        json!({"monto": 1, "de": "USD", "a": "CLP"}),
+    )
+    .await;
+    assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn es_feriado_reconoce_navidad() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "es_feriado", json!({"fecha": "2026-12-25"})).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["es_feriado"], true);
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn es_feriado_fuera_de_los_anios_con_datos_da_error() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "es_feriado", json!({"fecha": "2030-01-01"})).await;
+    assert_error(&resultado, "FECHA_FUERA_DE_RANGO");
+    let resultado = llamar(&cliente, "es_feriado", json!({"fecha": "mañana"})).await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+}
+
+#[tokio::test]
+async fn listar_feriados_devuelve_el_anio() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "listar_feriados", json!({"anio": 2026})).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["anio"], 2026);
+    assert!(!datos["feriados"].as_array().unwrap().is_empty());
+    assert!(datos["fuente"].is_string());
+}
+
+#[tokio::test]
+async fn listar_feriados_de_un_anio_sin_datos_da_error() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "listar_feriados", json!({"anio": 1999})).await;
+    assert_error(&resultado, "FECHA_FUERA_DE_RANGO");
+}
+
+#[tokio::test]
+async fn es_dia_habil_distingue_sabado_segun_calendario() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "es_dia_habil", json!({"fecha": "2026-12-12"})).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["es_habil"], false);
+    assert_eq!(datos["motivo"], "fin_de_semana");
+    let resultado = llamar(
+        &cliente,
+        "es_dia_habil",
+        json!({"fecha": "2026-12-12", "calendario": "lunes_a_sabado"}),
+    )
+    .await;
+    assert_eq!(assert_exito(&resultado)["es_habil"], true);
+}
+
+#[tokio::test]
+async fn es_dia_habil_rechaza_calendario_desconocido() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "es_dia_habil",
+        json!({"fecha": "2026-12-14", "calendario": "domingos"}),
+    )
+    .await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+}
+
+#[tokio::test]
+async fn sumar_dias_habiles_salta_feriados_y_fines_de_semana() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "sumar_dias_habiles",
+        json!({"fecha": "2026-12-24", "dias": 1}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["fecha_resultante"], "2026-12-28");
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn sumar_dias_habiles_fuera_de_rango_da_error() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "sumar_dias_habiles",
+        json!({"fecha": "2027-12-30", "dias": 5}),
+    )
+    .await;
+    assert_error(&resultado, "FECHA_FUERA_DE_RANGO");
+}
+
+#[tokio::test]
+async fn buscar_comuna_tolera_tildes_y_errores() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "buscar_comuna", json!({"texto": "TALCA"})).await;
+    let datos = assert_exito(&resultado);
+    assert!(
+        datos["coincidencias"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["nombre"] == "Talca")
+    );
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn buscar_comuna_sin_coincidencias_devuelve_lista_vacia() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "buscar_comuna", json!({"texto": "Xyzzyx"})).await;
+    let datos = assert_exito(&resultado);
+    assert!(datos["coincidencias"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn buscar_comuna_sin_texto_da_error() {
+    let cliente = cliente(true).await;
+    let respuesta = cliente
+        .call_tool(CallToolRequestParams::new("buscar_comuna"))
+        .await
+        .unwrap();
+    assert_eq!(respuesta.is_error, Some(true));
+}
+
+#[tokio::test]
+async fn listar_comunas_por_region() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "listar_comunas", json!({"region": "Maule"})).await;
+    let datos = assert_exito(&resultado);
+    assert!(!datos["comunas"].as_array().unwrap().is_empty());
+    assert!(datos["fuente"].is_string());
+}
+
+#[tokio::test]
+async fn listar_comunas_de_region_desconocida_da_error() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(&cliente, "listar_comunas", json!({"region": "Atlántida"})).await;
+    assert_error(&resultado, "PARAMETRO_INVALIDO");
+}

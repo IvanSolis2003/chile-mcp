@@ -1,7 +1,11 @@
 use std::fmt;
 use std::str::FromStr;
 
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+
 const NUMERO_MAXIMO: u32 = 99_999_999;
+const FUENTE: &str = "calculo_local_modulo_11";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Rut {
@@ -76,6 +80,29 @@ pub fn validar(texto: &str) -> Result<Rut, ErrorRut> {
     Ok(Rut {
         numero,
         digito_verificador,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ValidacionRut {
+    pub valido: bool,
+    pub rut: String,
+    pub numero: u32,
+    pub digito_verificador: String,
+    pub fuente: &'static str,
+    pub consultado_en: DateTime<Utc>,
+}
+
+pub fn validar_rut(texto: &str, ahora: DateTime<Utc>) -> Result<ValidacionRut, ErrorRut> {
+    let rut = validar(texto)?;
+
+    Ok(ValidacionRut {
+        valido: true,
+        rut: rut.to_string(),
+        numero: rut.numero(),
+        digito_verificador: rut.digito_verificador().to_string(),
+        fuente: FUENTE,
+        consultado_en: ahora,
     })
 }
 
@@ -165,6 +192,26 @@ mod pruebas {
         assert_eq!(
             validar("1000-6").map(|rut| rut.to_string()),
             Ok("1.000-6".to_string())
+        );
+    }
+
+    #[test]
+    fn validar_rut_incluye_fuente_y_fecha() {
+        let ahora = Utc::now();
+        let respuesta = validar_rut("12345678-5", ahora).unwrap();
+        assert!(respuesta.valido);
+        assert_eq!(respuesta.rut, "12.345.678-5");
+        assert_eq!(respuesta.numero, 12_345_678);
+        assert_eq!(respuesta.digito_verificador, "5");
+        assert_eq!(respuesta.fuente, "calculo_local_modulo_11");
+        assert_eq!(respuesta.consultado_en, ahora);
+    }
+
+    #[test]
+    fn validar_rut_rechaza_digito_incorrecto() {
+        assert_eq!(
+            validar_rut("12.345.678-9", Utc::now()),
+            Err(ErrorRut::DigitoVerificador { esperado: '5' })
         );
     }
 
