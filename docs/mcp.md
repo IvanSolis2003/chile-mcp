@@ -28,3 +28,13 @@ Sin token o con uno incorrecto el servidor responde `401`; con un `Host` no perm
 ```
 claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Authorization: Bearer <token>"
 ```
+
+## Desplegar con Docker junto a n8n
+
+`compose.yaml` deja el servidor en la red interna de n8n, sin puertos publicados. Necesita un archivo `.env` con `CHILE_MCP_TOKEN`, `BDE_TOKEN` y, si la red no se llama `n8n_default`, `RED_N8N`.
+
+```
+docker compose up -d --build
+```
+
+En n8n, el nodo **MCP Client Tool** usa la URL `http://chile-mcp:8080/mcp`, transporte HTTP Streamable y autenticación Bearer con el mismo `CHILE_MCP_TOKEN`.
