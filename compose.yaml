@@ -1,0 +1,27 @@
+services:
+  chile-mcp:
+    image: chile-mcp:0.1.0
+    build: .
+    restart: unless-stopped
+    environment:
+      CHILE_MCP_TOKEN: ${CHILE_MCP_TOKEN:?falta CHILE_MCP_TOKEN}
+      BDE_TOKEN: ${BDE_TOKEN:?falta BDE_TOKEN}
+      CHILE_MCP_HOSTS: chile-mcp
+    volumes:
+      - datos:/datos
+    networks:
+      - n8n
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  datos:
+
+networks:
+  n8n:
+    external: true
+    name: ${RED_N8N:-n8n_default}
