@@ -8,7 +8,7 @@ Toda respuesta incluye `fuente` y `consultado_en`. Los errores llegan con `isErr
 
 | Orden | Uso |
 | --- | --- |
-| `chile-server http` | MCP por HTTP en `/mcp` (Streamable HTTP), protegido con token |
+| `chile-server http` | MCP en `/mcp` (Streamable HTTP) y [API REST](rest.md) en `/v1`, protegidos con token |
 | `chile-server stdio` | MCP por entrada y salida estándar, sin red; los registros salen por stderr |
 
 ## Variables de entorno
@@ -17,6 +17,7 @@ Toda respuesta incluye `fuente` y `consultado_en`. Los errores llegan con `isErr
 | --- | --- | --- |
 | `BDE_TOKEN` | para indicadores | Token de la API del Banco Central |
 | `CHILE_MCP_TOKEN` | en `http` | Token de acceso, mínimo 16 caracteres; se envía como `Authorization: Bearer <token>` |
+| `CHILE_MCP_LIMITE_POR_MINUTO` | no | Solicitudes por minuto que se aceptan, por defecto 300 |
 | `CHILE_MCP_DIRECCION` | no | Dirección de escucha, por defecto `127.0.0.1:8080` |
 | `CHILE_MCP_HOSTS` | no | Nombres de host aceptados en la cabecera `Host`, separados por coma; por defecto `localhost,127.0.0.1,::1`. Al publicar con otro nombre hay que agregarlo |
 | `CHILE_MCP_DB` | no | Archivo SQLite con el último valor conocido, por defecto `chile-mcp.sqlite` |

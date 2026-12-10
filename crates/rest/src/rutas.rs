@@ -1,0 +1,345 @@
+use std::sync::Arc;
+
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use chile_core::consultas::{Consultas, Fallo};
+use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
+use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
+use chile_core::rut::ValidacionRut;
+use chile_core::territorio::{BusquedaComunas, ListaComunas};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use utoipa::IntoParams;
+
+use crate::documentacion::documento_openapi;
+
+type Estado<F> = State<Arc<Consultas<F>>>;
+type Parametros<T> = Result<Query<T>, QueryRejection>;
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosRut {
+    /// RUT a validar, con o sin puntos y guion.
+    rut: String,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosIndicador {
+    /// Fecha en formato AAAA-MM-DD. Si se omite, se usa hoy en Chile.
+    fecha: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosConversion {
+    /// Monto a convertir, con punto decimal.
+    monto: String,
+    /// Unidad de origen: CLP, UF, UTM, USD o EUR.
+    de: String,
+    /// Unidad de destino: CLP, UF, UTM, USD o EUR.
+    a: String,
+    /// Fecha de la tasa en formato AAAA-MM-DD. Si se omite, se usa hoy en Chile.
+    fecha: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosFecha {
+    /// Fecha en formato AAAA-MM-DD.
+    fecha: String,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosDiaHabil {
+    /// Fecha en formato AAAA-MM-DD.
+    fecha: String,
+    /// lunes_a_viernes (por defecto) o lunes_a_sabado.
+    calendario: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosSuma {
+    /// Fecha inicial en formato AAAA-MM-DD.
+    fecha: String,
+    /// Días hábiles a sumar; un número negativo resta.
+    dias: i64,
+    /// lunes_a_viernes (por defecto) o lunes_a_sabado.
+    calendario: Option<String>,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosTexto {
+    /// Nombre de la comuna; tolera tildes, mayúsculas y un error de tipeo.
+    texto: String,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosRegion {
+    /// Región por nombre, alias o código.
+    region: String,
+}
+
+fn rechazo(fallo: Fallo) -> Response {
+    let estado = match fallo.codigo {
+        "RUT_INVALIDO" | "PARAMETRO_INVALIDO" => StatusCode::BAD_REQUEST,
+        "FECHA_FUERA_DE_RANGO" => StatusCode::NOT_FOUND,
+        "FUENTE_NO_DISPONIBLE" => StatusCode::SERVICE_UNAVAILABLE,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+
+    (estado, Json(fallo)).into_response()
+}
+
+fn responder<T: Serialize>(resultado: Result<T, Fallo>) -> Response {
+    match resultado {
+        Ok(valor) => Json(valor).into_response(),
+        Err(fallo) => rechazo(fallo),
+    }
+}
+
+fn leer<T>(parametros: Parametros<T>) -> Result<T, Response> {
+    parametros
+        .map(|Query(valores)| valores)
+        .map_err(|error| rechazo(Fallo::parametro_invalido(error.body_text())))
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/rut/validar",
+    params(ParametrosRut),
+    responses(
+        (status = 200, body = ValidacionRut),
+        (status = 400, body = Fallo, description = "RUT_INVALIDO o PARAMETRO_INVALIDO")
+    )
+)]
+pub async fn validar_rut<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosRut>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.validar_rut(&p.rut)),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/indicadores/{codigo}",
+    params(
+        ("codigo" = String, Path, description = "uf, utm, dolar, euro o ipc"),
+        ParametrosIndicador
+    ),
+    responses(
+        (status = 200, body = ValorIndicador),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo, description = "FECHA_FUERA_DE_RANGO"),
+        (status = 503, body = Fallo, description = "FUENTE_NO_DISPONIBLE")
+    )
+)]
+pub async fn obtener_indicador<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    Path(codigo): Path<String>,
+    parametros: Parametros<ParametrosIndicador>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(
+            consultas
+                .obtener_indicador(&codigo, p.fecha.as_deref())
+                .await,
+        ),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/conversiones",
+    params(ParametrosConversion),
+    responses(
+        (status = 200, body = Conversion),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo),
+        (status = 503, body = Fallo)
+    )
+)]
+pub async fn convertir_monto<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosConversion>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(
+            consultas
+                .convertir_monto(&p.monto, &p.de, &p.a, p.fecha.as_deref())
+                .await,
+        ),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/feriados/consultar",
+    params(ParametrosFecha),
+    responses(
+        (status = 200, body = ConsultaFeriado),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo)
+    )
+)]
+pub async fn es_feriado<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosFecha>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.es_feriado(&p.fecha)),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/feriados/{anio}",
+    params(("anio" = i32, Path, description = "Año con datos disponibles")),
+    responses(
+        (status = 200, body = ListaFeriados),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo)
+    )
+)]
+pub async fn listar_feriados<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    Path(anio): Path<String>,
+) -> Response {
+    match anio.parse() {
+        Ok(anio) => responder(consultas.listar_feriados(anio)),
+        Err(_) => rechazo(Fallo::parametro_invalido(format!(
+            "el año '{anio}' no es un número"
+        ))),
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/dias-habiles/consultar",
+    params(ParametrosDiaHabil),
+    responses(
+        (status = 200, body = DiaHabil),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo)
+    )
+)]
+pub async fn es_dia_habil<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosDiaHabil>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.es_dia_habil(&p.fecha, p.calendario.as_deref())),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/dias-habiles/sumar",
+    params(ParametrosSuma),
+    responses(
+        (status = 200, body = SumaDiasHabiles),
+        (status = 400, body = Fallo),
+        (status = 404, body = Fallo)
+    )
+)]
+pub async fn sumar_dias_habiles<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosSuma>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.sumar_dias_habiles(&p.fecha, p.dias, p.calendario.as_deref())),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/comunas/buscar",
+    params(ParametrosTexto),
+    responses((status = 200, body = BusquedaComunas), (status = 400, body = Fallo))
+)]
+pub async fn buscar_comuna<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosTexto>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.buscar_comuna(&p.texto)),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/comunas",
+    params(ParametrosRegion),
+    responses((status = 200, body = ListaComunas), (status = 400, body = Fallo))
+)]
+pub async fn listar_comunas<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosRegion>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.listar_comunas(&p.region)),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/metrics",
+    responses((status = 200, body = String, content_type = "text/plain", description = "Contadores en formato Prometheus"))
+)]
+pub async fn metricas<F: FuenteIndicadores>(State(consultas): Estado<F>) -> Response {
+    (
+        [(CONTENT_TYPE, "text/plain; version=0.0.4")],
+        consultas.metricas().en_formato_prometheus(),
+    )
+        .into_response()
+}
+
+#[utoipa::path(
+    get,
+    path = "/health",
+    security(()),
+    responses((status = 200, description = "El servicio está en marcha"))
+)]
+pub async fn salud() -> Response {
+    Json(json!({"estado": "ok", "version": env!("CARGO_PKG_VERSION")})).into_response()
+}
+
+pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consultas<F>>) -> Router {
+    Router::new()
+        .route("/v1/rut/validar", get(validar_rut::<F>))
+        .route("/v1/indicadores/{codigo}", get(obtener_indicador::<F>))
+        .route("/v1/conversiones", get(convertir_monto::<F>))
+        .route("/v1/feriados/consultar", get(es_feriado::<F>))
+        .route("/v1/feriados/{anio}", get(listar_feriados::<F>))
+        .route("/v1/dias-habiles/consultar", get(es_dia_habil::<F>))
+        .route("/v1/dias-habiles/sumar", get(sumar_dias_habiles::<F>))
+        .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
+        .route("/v1/comunas", get(listar_comunas::<F>))
+        .route("/metrics", get(metricas::<F>))
+        .with_state(consultas)
+}
+
+pub fn router_publico() -> Router {
+    Router::new()
+        .route("/health", get(salud))
+        .route("/openapi.json", get(|| async { Json(documento_openapi()) }))
+}

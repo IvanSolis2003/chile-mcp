@@ -1,16 +1,12 @@
 use std::fmt::Display;
-use std::str::FromStr;
 use std::sync::Arc;
 
-use chile_core::feriados::{self, Calendario};
-use chile_core::indicadores::{self, FuenteIndicadores, Unidad};
-use chile_core::{rut, territorio};
-use chrono::{NaiveDate, Utc};
+use chile_core::consultas::{Consultas, Fallo};
+use chile_core::indicadores::FuenteIndicadores;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool, tool_handler, tool_router};
-use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -92,81 +88,37 @@ struct ParametrosRegion {
     region: String,
 }
 
-fn exito<T: Serialize>(valor: &T) -> CallToolResult {
-    match serde_json::to_value(valor) {
-        Ok(valor) => CallToolResult::structured(valor),
-        Err(_) => fallo("DATOS_INVALIDOS", "no se pudo armar la respuesta"),
-    }
-}
-
-fn fallo(codigo: &str, mensaje: impl Display) -> CallToolResult {
-    CallToolResult::structured_error(json!({"codigo": codigo, "mensaje": mensaje.to_string()}))
-}
-
-fn convertir<T: Serialize, E: Display>(
-    herramienta: &str,
-    resultado: Result<T, E>,
-    codigo: impl Fn(&E) -> &'static str,
-) -> CallToolResult {
-    match resultado {
-        Ok(valor) => exito(&valor),
-        Err(error) => {
-            let codigo = codigo(&error);
-            tracing::warn!(herramienta, codigo, "consulta con error");
-            fallo(codigo, error)
+impl Monto {
+    fn como_texto(&self) -> String {
+        match self {
+            Self::Numero(numero) => numero.to_string(),
+            Self::Texto(texto) => texto.clone(),
         }
     }
 }
 
-fn error_indicador(error: indicadores::ErrorIndicador) -> CallToolResult {
-    fallo(error.codigo(), error)
+fn responder<T: Serialize>(resultado: Result<T, Fallo>) -> CallToolResult {
+    match resultado.map(|valor| serde_json::to_value(valor)) {
+        Ok(Ok(valor)) => CallToolResult::structured(valor),
+        Ok(Err(_)) => rechazo("DATOS_INVALIDOS", "no se pudo armar la respuesta"),
+        Err(fallo) => rechazo(fallo.codigo, fallo.mensaje),
+    }
 }
 
-fn leer_fecha(texto: &str) -> Result<NaiveDate, CallToolResult> {
-    texto.trim().parse().map_err(|_| {
-        fallo(
-            "PARAMETRO_INVALIDO",
-            format!("la fecha '{texto}' no tiene el formato AAAA-MM-DD"),
-        )
-    })
-}
-
-fn leer_fecha_opcional(texto: Option<&str>) -> Result<Option<NaiveDate>, CallToolResult> {
-    texto.map(leer_fecha).transpose()
-}
-
-fn leer_monto(monto: &Monto) -> Result<Decimal, CallToolResult> {
-    let texto = match monto {
-        Monto::Numero(numero) => numero.to_string(),
-        Monto::Texto(texto) => texto.trim().to_string(),
-    };
-
-    Decimal::from_str(&texto)
-        .or_else(|_| Decimal::from_scientific(&texto))
-        .map_err(|_| {
-            fallo(
-                "PARAMETRO_INVALIDO",
-                format!("el monto '{texto}' no es un número"),
-            )
-        })
-}
-
-fn leer_calendario(texto: Option<&str>) -> Result<Calendario, CallToolResult> {
-    texto
-        .map_or(Ok(Calendario::default()), Calendario::from_str)
-        .map_err(|error| fallo(error.codigo(), error))
+fn rechazo(codigo: &str, mensaje: impl Display) -> CallToolResult {
+    CallToolResult::structured_error(json!({"codigo": codigo, "mensaje": mensaje.to_string()}))
 }
 
 #[derive(Debug)]
 pub struct ServidorChile<F> {
-    fuente: Arc<F>,
+    consultas: Arc<Consultas<F>>,
     tool_router: ToolRouter<Self>,
 }
 
 impl<F> Clone for ServidorChile<F> {
     fn clone(&self) -> Self {
         Self {
-            fuente: Arc::clone(&self.fuente),
+            consultas: Arc::clone(&self.consultas),
             tool_router: self.tool_router.clone(),
         }
     }
@@ -174,9 +126,9 @@ impl<F> Clone for ServidorChile<F> {
 
 #[tool_router]
 impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
-    pub fn nuevo(fuente: Arc<F>) -> Self {
+    pub fn nuevo(consultas: Arc<Consultas<F>>) -> Self {
         Self {
-            fuente,
+            consultas,
             tool_router: Self::tool_router(),
         }
     }
@@ -190,15 +142,7 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosRut>,
     ) -> CallToolResult {
-        if let Ok(rut) = rut::validar(&parametros.rut) {
-            tracing::info!(herramienta = "validar_rut", rut = %rut.enmascarado(), "consulta");
-        }
-
-        convertir(
-            "validar_rut",
-            rut::validar_rut(&parametros.rut, Utc::now()),
-            rut::ErrorRut::codigo,
-        )
+        responder(self.consultas.validar_rut(&parametros.rut))
     }
 
     #[tool(
@@ -210,21 +154,10 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosIndicador>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "obtener_indicador", indicador = %parametros.indicador, "consulta");
-        let fecha = match leer_fecha_opcional(parametros.fecha.as_deref()) {
-            Ok(fecha) => fecha,
-            Err(error) => return error,
-        };
-        let indicador = match parametros.indicador.parse() {
-            Ok(indicador) => indicador,
-            Err(error) => return error_indicador(error),
-        };
-
-        convertir(
-            "obtener_indicador",
-            indicadores::obtener_indicador(self.fuente.as_ref(), indicador, fecha, Utc::now())
+        responder(
+            self.consultas
+                .obtener_indicador(&parametros.indicador, parametros.fecha.as_deref())
                 .await,
-            indicadores::ErrorIndicador::codigo,
         )
     }
 
@@ -237,30 +170,15 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosConversion>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "convertir_monto", de = %parametros.de, a = %parametros.a, "consulta");
-        let fecha = match leer_fecha_opcional(parametros.fecha.as_deref()) {
-            Ok(fecha) => fecha,
-            Err(error) => return error,
-        };
-        let monto = match leer_monto(&parametros.monto) {
-            Ok(monto) => monto,
-            Err(error) => return error,
-        };
-        let (de, a) = match (
-            parametros.de.parse::<Unidad>(),
-            parametros.a.parse::<Unidad>(),
-        ) {
-            (Ok(de), Ok(a)) => (de, a),
-            (Err(error), _) | (_, Err(error)) => {
-                return error_indicador(error);
-            }
-        };
-
-        convertir(
-            "convertir_monto",
-            indicadores::convertir_monto(self.fuente.as_ref(), monto, de, a, fecha, Utc::now())
+        responder(
+            self.consultas
+                .convertir_monto(
+                    &parametros.monto.como_texto(),
+                    &parametros.de,
+                    &parametros.a,
+                    parametros.fecha.as_deref(),
+                )
                 .await,
-            indicadores::ErrorIndicador::codigo,
         )
     }
 
@@ -273,15 +191,7 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosFecha>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "es_feriado", "consulta");
-        match leer_fecha(&parametros.fecha) {
-            Ok(fecha) => convertir(
-                "es_feriado",
-                feriados::es_feriado(fecha, Utc::now()),
-                feriados::ErrorFeriado::codigo,
-            ),
-            Err(error) => error,
-        }
+        responder(self.consultas.es_feriado(&parametros.fecha))
     }
 
     #[tool(
@@ -293,16 +203,7 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosAnio>,
     ) -> CallToolResult {
-        tracing::info!(
-            herramienta = "listar_feriados",
-            anio = parametros.anio,
-            "consulta"
-        );
-        convertir(
-            "listar_feriados",
-            feriados::listar_feriados(parametros.anio, Utc::now()),
-            feriados::ErrorFeriado::codigo,
-        )
+        responder(self.consultas.listar_feriados(parametros.anio))
     }
 
     #[tool(
@@ -314,20 +215,9 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosDiaHabil>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "es_dia_habil", "consulta");
-        let fecha = match leer_fecha(&parametros.fecha) {
-            Ok(fecha) => fecha,
-            Err(error) => return error,
-        };
-        let calendario = match leer_calendario(parametros.calendario.as_deref()) {
-            Ok(calendario) => calendario,
-            Err(error) => return error,
-        };
-
-        convertir(
-            "es_dia_habil",
-            feriados::es_dia_habil(fecha, calendario, Utc::now()),
-            feriados::ErrorFeriado::codigo,
+        responder(
+            self.consultas
+                .es_dia_habil(&parametros.fecha, parametros.calendario.as_deref()),
         )
     }
 
@@ -340,25 +230,11 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosSumaDiasHabiles>,
     ) -> CallToolResult {
-        tracing::info!(
-            herramienta = "sumar_dias_habiles",
-            dias = parametros.dias,
-            "consulta"
-        );
-        let fecha = match leer_fecha(&parametros.fecha) {
-            Ok(fecha) => fecha,
-            Err(error) => return error,
-        };
-        let calendario = match leer_calendario(parametros.calendario.as_deref()) {
-            Ok(calendario) => calendario,
-            Err(error) => return error,
-        };
-
-        convertir(
-            "sumar_dias_habiles",
-            feriados::sumar_dias_habiles(fecha, parametros.dias, calendario, Utc::now()),
-            feriados::ErrorFeriado::codigo,
-        )
+        responder(self.consultas.sumar_dias_habiles(
+            &parametros.fecha,
+            parametros.dias,
+            parametros.calendario.as_deref(),
+        ))
     }
 
     #[tool(
@@ -370,12 +246,7 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosTexto>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "buscar_comuna", "consulta");
-        convertir(
-            "buscar_comuna",
-            territorio::buscar_comuna(&parametros.texto, Utc::now()),
-            territorio::ErrorTerritorio::codigo,
-        )
+        responder(self.consultas.buscar_comuna(&parametros.texto))
     }
 
     #[tool(
@@ -387,12 +258,7 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
         &self,
         Parameters(parametros): Parameters<ParametrosRegion>,
     ) -> CallToolResult {
-        tracing::info!(herramienta = "listar_comunas", "consulta");
-        convertir(
-            "listar_comunas",
-            territorio::listar_comunas(&parametros.region, Utc::now()),
-            territorio::ErrorTerritorio::codigo,
-        )
+        responder(self.consultas.listar_comunas(&parametros.region))
     }
 }
 

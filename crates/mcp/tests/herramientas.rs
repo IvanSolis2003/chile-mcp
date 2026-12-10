@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chile_core::consultas::Consultas;
 use chile_core::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion};
 use chile_mcp::ServidorChile;
 use chrono::{DateTime, NaiveDate};
@@ -49,9 +50,10 @@ impl FuenteIndicadores for FuenteFija {
 async fn cliente(disponible: bool) -> RunningService<RoleClient, ()> {
     let (servidor, cliente) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move {
-        if let Ok(servicio) = ServidorChile::nuevo(Arc::new(FuenteFija { disponible }))
-            .serve(servidor)
-            .await
+        if let Ok(servicio) =
+            ServidorChile::nuevo(Arc::new(Consultas::nuevas(FuenteFija { disponible })))
+                .serve(servidor)
+                .await
         {
             let _ = servicio.waiting().await;
         }

@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 const ARCHIVO: &str = include_str!("../../../data/territorio.json");
 const LARGO_MINIMO_APROXIMADO: usize = 3;
@@ -59,7 +60,7 @@ impl ErrorTerritorio {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct Comuna {
     pub codigo: String,
     pub nombre: String,
@@ -70,7 +71,7 @@ pub struct Comuna {
     pub lng: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Coincidencia {
     Exacta,
@@ -78,14 +79,14 @@ pub enum Coincidencia {
     Parcial,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ComunaEncontrada {
     #[serde(flatten)]
     pub comuna: Comuna,
     pub coincidencia: Coincidencia,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct BusquedaComunas {
     pub texto: String,
     pub coincidencias: Vec<ComunaEncontrada>,
@@ -93,7 +94,7 @@ pub struct BusquedaComunas {
     pub consultado_en: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
 pub struct ListaComunas {
     pub codigo_region: String,
     pub region: String,
