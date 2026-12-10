@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Datelike, NaiveDate, Utc, Weekday};
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 
 const ARCHIVOS: [(i32, &str); 2] = [
     (2026, include_str!("../../../data/feriados/2026.json")),
@@ -19,14 +20,14 @@ static ANIOS: LazyLock<Result<Vec<Anio>, ErrorFeriado>> = LazyLock::new(|| {
         .collect()
 });
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum TipoFeriado {
     Civil,
     Religioso,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct Feriado {
     pub fecha: NaiveDate,
     pub nombre: String,
@@ -42,7 +43,7 @@ struct Anio {
     feriados: Vec<Feriado>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Calendario {
     #[default]
@@ -64,7 +65,7 @@ impl FromStr for Calendario {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Motivo {
     FinDeSemana,
@@ -91,7 +92,7 @@ impl ErrorFeriado {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ConsultaFeriado {
     pub fecha: NaiveDate,
     pub es_feriado: bool,
@@ -101,7 +102,7 @@ pub struct ConsultaFeriado {
     pub consultado_en: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ListaFeriados {
     pub anio: i32,
     pub feriados: Vec<Feriado>,
@@ -109,7 +110,7 @@ pub struct ListaFeriados {
     pub consultado_en: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct DiaHabil {
     pub fecha: NaiveDate,
     pub calendario: Calendario,
@@ -123,7 +124,7 @@ pub struct DiaHabil {
     pub aviso: &'static str,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct SumaDiasHabiles {
     pub fecha_inicial: NaiveDate,
     pub dias: i64,

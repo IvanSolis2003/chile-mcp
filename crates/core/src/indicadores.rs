@@ -4,11 +4,12 @@ use std::str::FromStr;
 use chrono::{DateTime, Datelike, Days, NaiveDate, Utc};
 use rust_decimal::Decimal;
 use serde::Serialize;
+use utoipa::ToSchema;
 
 const DECIMALES_RESULTADO: u32 = 6;
 const FUENTE_LOCAL: &str = "calculo_local";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Indicador {
     Uf,
@@ -78,7 +79,7 @@ impl FromStr for Indicador {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "UPPERCASE")]
 pub enum Unidad {
     Clp,
@@ -164,7 +165,7 @@ pub trait FuenteIndicadores: Sync {
     ) -> impl Future<Output = Result<Lectura, ErrorIndicador>> + Send;
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ValorIndicador {
     pub indicador: Indicador,
     pub valor: Decimal,
@@ -178,7 +179,7 @@ pub struct ValorIndicador {
     pub aviso: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Conversion {
     pub monto: Decimal,
     pub de: Unidad,

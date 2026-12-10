@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use utoipa::ToSchema;
 
 const NUMERO_MAXIMO: u32 = 99_999_999;
 const FUENTE: &str = "calculo_local_modulo_11";
@@ -83,7 +84,7 @@ pub fn validar(texto: &str) -> Result<Rut, ErrorRut> {
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct ValidacionRut {
     pub valido: bool,
     pub rut: String,

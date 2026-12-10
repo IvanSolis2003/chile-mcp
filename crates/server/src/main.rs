@@ -1,17 +1,24 @@
+mod acceso;
+mod aplicacion;
+
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::{Context, bail};
+use chile_core::consultas::Consultas;
 use chile_core::indicadores::{ErrorIndicador, convertir_monto, obtener_indicador};
-use chile_mcp::{ConfiguracionHttp, router_http, servir_http, servir_stdio};
+use chile_mcp::servir_stdio;
 use chile_providers::{BancoCentral, ConCache, ConfiguracionBde, Respaldo};
 use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
 use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 
+use crate::aplicacion::{ConfiguracionHttp, armar};
+
 const LARGO_MINIMO_TOKEN: usize = 16;
+const LIMITE_POR_MINUTO: u32 = 300;
 
 const USO: &str = "uso:
   chile-server indicador <uf|utm|dolar|euro|ipc> [AAAA-MM-DD]
@@ -66,6 +73,7 @@ fn fuente() -> anyhow::Result<ConCache<BancoCentral>> {
 
 fn iniciar_registro() {
     tracing_subscriber::fmt()
+        .json()
         .with_writer(std::io::stderr)
         .with_ansi(false)
         .with_max_level(tracing::Level::INFO)
@@ -97,7 +105,20 @@ fn configuracion_http() -> anyhow::Result<ConfiguracionHttp> {
             .map(String::from)
             .collect(),
         token,
+        limite_por_minuto: limite_por_minuto()?,
     })
+}
+
+fn limite_por_minuto() -> anyhow::Result<u32> {
+    let Some(texto) = variable("CHILE_MCP_LIMITE_POR_MINUTO") else {
+        return Ok(LIMITE_POR_MINUTO);
+    };
+
+    texto
+        .parse()
+        .ok()
+        .filter(|limite| *limite > 0)
+        .with_context(|| format!("CHILE_MCP_LIMITE_POR_MINUTO no es un número válido: '{texto}'"))
 }
 
 async fn esperar_senal() {
@@ -119,11 +140,12 @@ async fn servir_por_http() -> anyhow::Result<()> {
     iniciar_registro();
     let configuracion = configuracion_http()?;
     let cancelacion = CancellationToken::new();
-    let router = router_http(Arc::new(fuente()?), &configuracion, cancelacion.clone());
+    let consultas = Arc::new(Consultas::nuevas(fuente()?));
+    let router = armar(consultas, &configuracion, cancelacion.clone());
     let escucha = TcpListener::bind(configuracion.direccion)
         .await
         .with_context(|| format!("no se pudo abrir {}", configuracion.direccion))?;
-    tracing::info!(direccion = %configuracion.direccion, "servidor MCP escuchando en /mcp");
+    tracing::info!(direccion = %configuracion.direccion, "servidor escuchando: MCP en /mcp y REST en /v1");
 
     let senal = cancelacion.clone();
     tokio::spawn(async move {
@@ -131,7 +153,9 @@ async fn servir_por_http() -> anyhow::Result<()> {
         senal.cancel();
     });
 
-    servir_http(escucha, router, cancelacion).await?;
+    axum::serve(escucha, router)
+        .with_graceful_shutdown(cancelacion.cancelled_owned())
+        .await?;
     Ok(())
 }
 
@@ -143,7 +167,7 @@ async fn ejecutar(argumentos: &[String]) -> anyhow::Result<Option<String>> {
         }
         [orden] if orden == "stdio" => {
             iniciar_registro();
-            servir_stdio(Arc::new(fuente()?)).await?;
+            servir_stdio(Arc::new(Consultas::nuevas(fuente()?))).await?;
             return Ok(None);
         }
         [orden, codigo, resto @ ..] if orden == "indicador" && resto.len() <= 1 => {

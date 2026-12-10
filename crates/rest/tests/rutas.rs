@@ -1,0 +1,263 @@
+use std::sync::Arc;
+
+use chile_core::consultas::Consultas;
+use chile_core::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion};
+use chile_rest::{documento_openapi, router_rest};
+use chrono::{DateTime, NaiveDate};
+use reqwest::StatusCode;
+use rust_decimal::Decimal;
+use serde_json::Value;
+use tokio::net::TcpListener;
+
+struct FuenteFija {
+    disponible: bool,
+}
+
+impl FuenteIndicadores for FuenteFija {
+    async fn leer(
+        &self,
+        _indicador: Indicador,
+        fecha: Option<NaiveDate>,
+        hoy: NaiveDate,
+    ) -> Result<Lectura, ErrorIndicador> {
+        if !self.disponible {
+            return Err(ErrorIndicador::FuenteNoDisponible(
+                "sin conexión de prueba".to_string(),
+            ));
+        }
+
+        Ok(Lectura {
+            observacion: Observacion {
+                fecha: fecha.unwrap_or(hoy),
+                valor: Decimal::new(900, 0),
+            },
+            fuente: "fija".to_string(),
+            dato_en: DateTime::UNIX_EPOCH,
+            dato_en_cache: false,
+            aviso: None,
+        })
+    }
+}
+
+async fn levantar(disponible: bool) -> String {
+    let escucha = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", escucha.local_addr().unwrap());
+    let router = router_rest(Arc::new(Consultas::nuevas(FuenteFija { disponible })));
+    tokio::spawn(async move { axum::serve(escucha, router).await });
+
+    base
+}
+
+async fn pedir(base: &str, ruta: &str) -> (StatusCode, Value) {
+    let respuesta = reqwest::get(format!("{base}{ruta}")).await.unwrap();
+    let estado = respuesta.status();
+    let texto = respuesta.text().await.unwrap();
+
+    (estado, serde_json::from_str(&texto).unwrap())
+}
+
+async fn assert_exito(base: &str, ruta: &str) -> Value {
+    let (estado, cuerpo) = pedir(base, ruta).await;
+    assert_eq!(estado, StatusCode::OK, "{ruta}: {cuerpo}");
+    assert!(cuerpo["fuente"].is_string(), "{ruta} sin fuente");
+    assert!(cuerpo["consultado_en"].is_string(), "{ruta} sin fecha");
+    cuerpo
+}
+
+async fn assert_error(base: &str, ruta: &str, estado: StatusCode, codigo: &str) {
+    let (recibido, cuerpo) = pedir(base, ruta).await;
+    assert_eq!(recibido, estado, "{ruta}: {cuerpo}");
+    assert_eq!(cuerpo["codigo"], codigo, "{ruta}");
+    assert!(cuerpo["mensaje"].is_string(), "{ruta}");
+}
+
+#[tokio::test]
+async fn validar_rut() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/rut/validar?rut=12345678-5").await;
+    assert_eq!(cuerpo["rut"], "12.345.678-5");
+    assert_error(
+        &base,
+        "/v1/rut/validar?rut=12345678-9",
+        StatusCode::BAD_REQUEST,
+        "RUT_INVALIDO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/rut/validar",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn obtener_indicador() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/indicadores/uf?fecha=2026-12-01").await;
+    assert_eq!(cuerpo["valor"], "900");
+    assert_eq!(cuerpo["fecha_vigencia"], "2026-12-01");
+    assert_error(
+        &base,
+        "/v1/indicadores/oro",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/indicadores/dolar?fecha=2999-01-01",
+        StatusCode::NOT_FOUND,
+        "FECHA_FUERA_DE_RANGO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn sin_fuente_responde_503() {
+    let base = levantar(false).await;
+    for ruta in [
+        "/v1/indicadores/uf",
+        "/v1/conversiones?monto=1&de=USD&a=CLP",
+    ] {
+        assert_error(
+            &base,
+            ruta,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "FUENTE_NO_DISPONIBLE",
+        )
+        .await;
+    }
+}
+
+#[tokio::test]
+async fn convertir_monto() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/conversiones?monto=2&de=USD&a=CLP").await;
+    assert_eq!(cuerpo["resultado"], "1800");
+    assert_error(
+        &base,
+        "/v1/conversiones?monto=mucho&de=USD&a=CLP",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn feriados() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/feriados/consultar?fecha=2026-12-25").await;
+    assert_eq!(cuerpo["es_feriado"], true);
+    let cuerpo = assert_exito(&base, "/v1/feriados/2026").await;
+    assert_eq!(cuerpo["anio"], 2026);
+    assert_error(
+        &base,
+        "/v1/feriados/consultar?fecha=ayer",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/feriados/1999",
+        StatusCode::NOT_FOUND,
+        "FECHA_FUERA_DE_RANGO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/feriados/abc",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn dias_habiles() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/dias-habiles/consultar?fecha=2026-12-12").await;
+    assert_eq!(cuerpo["es_habil"], false);
+    let cuerpo = assert_exito(&base, "/v1/dias-habiles/sumar?fecha=2026-12-24&dias=1").await;
+    assert_eq!(cuerpo["fecha_resultante"], "2026-12-28");
+    assert_error(
+        &base,
+        "/v1/dias-habiles/consultar?fecha=2026-12-14&calendario=domingos",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/dias-habiles/sumar?fecha=2026-12-24&dias=uno",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn comunas() {
+    let base = levantar(true).await;
+    let cuerpo = assert_exito(&base, "/v1/comunas/buscar?texto=talca").await;
+    assert!(!cuerpo["coincidencias"].as_array().unwrap().is_empty());
+    let cuerpo = assert_exito(&base, "/v1/comunas?region=Maule").await;
+    assert!(!cuerpo["comunas"].as_array().unwrap().is_empty());
+    assert_error(
+        &base,
+        "/v1/comunas/buscar",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+    assert_error(
+        &base,
+        "/v1/comunas?region=Atlantida",
+        StatusCode::BAD_REQUEST,
+        "PARAMETRO_INVALIDO",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn las_metricas_cuentan_por_herramienta_y_por_fuente() {
+    let base = levantar(true).await;
+    assert_exito(&base, "/v1/indicadores/uf").await;
+    pedir(&base, "/v1/rut/validar?rut=1-1").await;
+
+    let texto = reqwest::get(format!("{base}/metrics"))
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(texto.contains(r#"herramienta="obtener_indicador",resultado="ok"} 1"#));
+    assert!(texto.contains(r#"herramienta="validar_rut",resultado="RUT_INVALIDO"} 1"#));
+    assert!(texto.contains(r#"fuente="banco_central",resultado="en_vivo"} 1"#));
+}
+
+#[test]
+fn el_documento_openapi_describe_todas_las_rutas() {
+    let documento = serde_json::to_value(documento_openapi()).unwrap();
+    for ruta in [
+        "/v1/rut/validar",
+        "/v1/indicadores/{codigo}",
+        "/v1/conversiones",
+        "/v1/feriados/consultar",
+        "/v1/feriados/{anio}",
+        "/v1/dias-habiles/consultar",
+        "/v1/dias-habiles/sumar",
+        "/v1/comunas/buscar",
+        "/v1/comunas",
+        "/metrics",
+        "/health",
+    ] {
+        assert!(documento["paths"][ruta]["get"].is_object(), "falta {ruta}");
+    }
+    assert_eq!(
+        documento["components"]["securitySchemes"]["token"]["scheme"],
+        "bearer"
+    );
+}
