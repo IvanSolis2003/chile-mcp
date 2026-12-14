@@ -1,51 +1,135 @@
 # chile-mcp
 
-Datos y cálculos de Chile (RUT, indicadores económicos, feriados y comunas) en Rust, pensados para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
+Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles y comunas) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
 
-**Estado: en construcción.** Hoy funcionan las reglas de negocio y un programa de línea de comandos. Las capas MCP y REST son lo siguiente.
+Cada respuesta indica su **fuente** y cuándo se consultó.
 
-## Qué incluye
+## Tres formas de usarlo
 
-| Módulo | Qué hace |
+| Entrada | Cómo | Para qué |
+|---|---|---|
+| MCP por HTTP | `chile-server http`, ruta `/mcp` | Agentes en otro proceso o servidor, como n8n |
+| API REST | `chile-server http`, rutas `/v1` | Flujos y programas que hablan HTTP ([detalle](docs/rest.md)) |
+| MCP por stdio | `chile-server stdio` | Asistentes en tu equipo, como Claude, sin abrir puertos ([detalle](docs/mcp.md)) |
+
+## Herramientas
+
+| Herramienta MCP | Ruta REST | Qué hace |
+|---|---|---|
+| `validar_rut` | `GET /v1/rut/validar` | Valida un RUT por módulo 11 y lo normaliza |
+| `obtener_indicador` | `GET /v1/indicadores/{codigo}` | UF, UTM, dólar, euro o IPC de hoy o de una fecha |
+| `convertir_monto` | `GET /v1/conversiones` | Convierte entre CLP, UF, UTM, USD y EUR |
+| `es_feriado` | `GET /v1/feriados/consultar` | Dice si una fecha es feriado nacional |
+| `listar_feriados` | `GET /v1/feriados/{anio}` | Feriados de 2026 o 2027 |
+| `es_dia_habil` | `GET /v1/dias-habiles/consultar` | Dice si una fecha es hábil, de lunes a viernes o a sábado |
+| `sumar_dias_habiles` | `GET /v1/dias-habiles/sumar` | Suma o resta días hábiles |
+| `buscar_comuna` | `GET /v1/comunas/buscar` | Busca una comuna tolerando tildes y un error de escritura |
+| `listar_comunas` | `GET /v1/comunas` | Comunas de una región |
+
+Los cálculos de feriados y días hábiles son orientativos: no consideran feriados regionales ni comunales y no son asesoría legal.
+
+## Instalar
+
+Los indicadores usan la [API del Banco Central de Chile](https://si3.bcentral.cl/estadisticas/Principal1/Web_Services/index.htm), que pide crear una cuenta y un token. El resto funciona sin credenciales.
+
+### Con Docker
+
+```bash
+docker build -t chile-mcp:0.1.0 .
+export CHILE_MCP_TOKEN="$(openssl rand -hex 32)"
+export BDE_TOKEN="<token del Banco Central>"
+docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.1.0
+```
+
+Para dejarlo junto a n8n en la misma red de Docker, usa [`compose.yaml`](compose.yaml); los pasos están en [docs/mcp.md](docs/mcp.md#desplegar-con-docker-junto-a-n8n).
+
+### Con un binario
+
+En [Releases](https://github.com/IvanSolis2003/chile-mcp/releases) hay paquetes para Linux x86_64 y ARM64.
+
+### Desde el código
+
+Necesitas Rust estable.
+
+```bash
+cargo run -p chile-server -- indicador uf
+cargo run -p chile-server -- convertir 100000 clp uf
+CHILE_MCP_TOKEN="<al menos 16 caracteres>" cargo run -p chile-server -- http
+```
+
+Las variables de entorno están en [docs/mcp.md](docs/mcp.md#variables-de-entorno).
+
+## Conectar con n8n
+
+En un **AI Agent**, agrega la herramienta **MCP Client Tool**:
+
+| Campo | Valor |
 |---|---|
-| RUT | Valida y normaliza un RUT, calcula su dígito verificador y lo enmascara para no dejarlo completo en los registros |
-| Indicadores | UF, UTM, dólar, euro e IPC desde la API del Banco Central, con conversión de montos entre unidades y por fecha |
-| Feriados | Feriados de 2026 y 2027, consulta de un día y cálculo de días hábiles |
-| Territorio | Regiones, provincias y comunas, con búsqueda que tolera tildes y errores de escritura |
+| Endpoint | `http://chile-mcp:8080/mcp` |
+| Server Transport | HTTP Streamable |
+| Authentication | Bearer, con el valor de `CHILE_MCP_TOKEN` |
+
+Hay un flujo listo para importar en [`examples/n8n-agente.json`](examples/n8n-agente.json). Para usar la API sin agente, un nodo **HTTP Request** llama a `http://chile-mcp:8080/v1/...` con la misma credencial.
+
+## Conectar con Claude
+
+**Claude Code**, con el servidor ya levantado:
+
+```bash
+claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Authorization: Bearer <token>"
+```
+
+**Claude Desktop** o Claude Code por stdio, sin abrir puertos:
+
+```json
+{
+  "mcpServers": {
+    "chile": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.1.0", "stdio"],
+      "env": { "BDE_TOKEN": "<token del Banco Central>" }
+    }
+  }
+}
+```
 
 ## Principios
 
-- **Cada respuesta indica su fuente** y cuándo se consultó.
 - **Nunca se inventa un valor.** Si el Banco Central no responde, se devuelve el último dato guardado con un aviso, o el error `FUENTE_NO_DISPONIBLE`.
 - **El RUT no queda completo en los registros.**
+- **Todo lo que expone datos pide token**, con un límite de solicitudes por minuto. Solo `/health` y `/openapi.json` son abiertos.
+- **Datos propios cuando no hay una API confiable**: los feriados y el territorio están en `data/`, con su fuente en [docs/fuentes.md](docs/fuentes.md).
 - **Sin `unwrap()` ni `expect()`** en el código de producción, y versiones de dependencias fijas.
-- **Datos locales cuando no hay una API confiable**: los feriados y el territorio se guardan en `data/`, con su fuente indicada.
 
-## Tecnologías
+## Rendimiento
 
-Rust 2024, Tokio, reqwest, SQLite (caché de respaldo), `rust_decimal` para los montos, `thiserror` y `anyhow` para los errores, pruebas con `proptest` y `wiremock`, y GitHub Actions con `cargo fmt`, `clippy` y las pruebas.
+Las latencias por herramienta y la memoria en reposo, medidas en una VM gratuita de Oracle Cloud, están en [docs/mediciones.md](docs/mediciones.md).
 
 ## Estructura
 
 ```
-crates/core        reglas de negocio, sin acceso a la red
+crates/core        reglas de negocio y consultas comunes a MCP y REST
 crates/providers   Banco Central y caché en SQLite
-crates/mcp         capa MCP (pendiente)
-crates/rest        capa REST (pendiente)
-crates/server      programa de línea de comandos
+crates/mcp         herramientas MCP
+crates/rest        API REST y OpenAPI
+crates/server      binario: arranque, token y límite de solicitudes
 data/              feriados y territorio
-docs/              verificación de fuentes
+docs/              API, MCP, fuentes y mediciones
+examples/          flujo de ejemplo para n8n
 ```
 
-## Probar
+## Agregar un módulo
 
-Necesitas Rust estable. Para consultar indicadores, define `BDE_TOKEN` con las credenciales de la API del Banco Central. `CHILE_MCP_DB` es opcional e indica dónde guardar la caché.
+1. En `crates/core`, crea el módulo con sus funciones, su tipo de respuesta (con `fuente` y `consultado_en`) y su error con `codigo()`.
+2. En `crates/core/src/consultas.rs`, agrega la operación, pásala por `registrar` y convierte el error en `Fallo`.
+3. En `crates/mcp/src/servidor.rs`, agrega la herramienta con `#[tool]` y una descripción en español.
+4. En `crates/rest`, agrega el manejador y su ruta en `rutas.rs`, y súmalo a `documentacion.rs`.
+5. Agrega pruebas en `crates/mcp/tests` y `crates/rest/tests`, incluida al menos una de error.
 
 ```bash
-cargo run -p chile-server -- indicador uf
-cargo run -p chile-server -- indicador dolar 2026-12-01
-cargo run -p chile-server -- convertir 100000 clp uf
-cargo test --workspace
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
 ```
 
 ## Licencia
