@@ -47,6 +47,8 @@ Para dejarlo junto a n8n en la misma red de Docker, usa [`compose.yaml`](compose
 
 En [Releases](https://github.com/IvanSolis2003/chile-mcp/releases) hay paquetes para Linux x86_64 y ARM64.
 
+El sistema necesita los certificados raíz (`ca-certificates` en Debian y Ubuntu). Sin ellos el programa falla al iniciar con "no se pudo conectar", incluso en cálculos que no usan la red.
+
 ### Desde el código
 
 Necesitas Rust estable.
