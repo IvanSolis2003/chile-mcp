@@ -1,0 +1,53 @@
+{
+  "name": "Agente con chile-mcp",
+  "nodes": [
+    {
+      "id": "6d1f0b7e-1c54-4a0e-9a43-1f0f6a3c0a11",
+      "name": "Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [0, 0],
+      "webhookId": "b4a1f7c2-5d8e-4f0a-8c1b-2e9d3a7f6c55",
+      "parameters": { "options": {} }
+    },
+    {
+      "id": "2a7c9e44-8b31-4f6d-b2a5-7c4e1d9f8b22",
+      "name": "Agente",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [260, 0],
+      "parameters": {
+        "options": {
+          "systemMessage": "Respondes consultas sobre Chile usando las herramientas disponibles. No inventes valores ni fechas: si una herramienta devuelve un error, explícalo. Cita siempre la fuente que entrega la herramienta."
+        }
+      }
+    },
+    {
+      "id": "9f3b5d12-6a7e-4c98-9d0f-3b8a2e5c7d33",
+      "name": "Modelo",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [160, 220],
+      "parameters": { "options": {} }
+    },
+    {
+      "id": "c8e2a6f1-4d93-4b7a-a1c6-5f0e9b2d4a44",
+      "name": "chile-mcp",
+      "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
+      "typeVersion": 1.4,
+      "position": [400, 220],
+      "parameters": {
+        "endpointUrl": "http://chile-mcp:8080/mcp",
+        "serverTransport": "httpStreamable",
+        "authentication": "bearerAuth",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Chat": { "main": [[{ "node": "Agente", "type": "main", "index": 0 }]] },
+    "Modelo": { "ai_languageModel": [[{ "node": "Agente", "type": "ai_languageModel", "index": 0 }]] },
+    "chile-mcp": { "ai_tool": [[{ "node": "Agente", "type": "ai_tool", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
