@@ -2,7 +2,7 @@
 
 Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles y comunas) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
 
-Cada respuesta indica su **fuente** y cuándo se consultó.
+Cada respuesta indica su **fuente**, cuándo se consultó, un identificador de consulta (`check_id`) y las limitaciones de esa fuente.
 
 ## Tres formas de usarlo
 

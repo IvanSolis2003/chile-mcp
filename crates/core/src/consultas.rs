@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use chrono::{NaiveDate, Utc};
 use rust_decimal::Decimal;
@@ -17,10 +18,33 @@ use crate::territorio::{self, BusquedaComunas, ErrorTerritorio, ListaComunas};
 
 const FUENTE_EXTERNA: &str = "banco_central";
 
+const LIMITES_RUT: &str = "Solo verifica el dígito verificador (módulo 11). No confirma que el RUT exista ni a quién pertenece.";
+const LIMITES_INDICADOR: &str = "Serie publicada por el Banco Central de Chile. La UF, el dólar y el euro son valores diarios; la UTM y el IPC son mensuales. Si la fuente no responde, se entrega el último valor guardado con un aviso.";
+const LIMITES_CONVERSION: &str = "Usa los valores del Banco Central de la fecha pedida, no una cotización de compra o venta. El resultado se redondea a 6 decimales.";
+const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
+const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
+
+static CONTADOR: AtomicU64 = AtomicU64::new(0);
+
+fn nuevo_check_id() -> String {
+    let micros = Utc::now().timestamp_micros().unsigned_abs() & 0xFFFF_FFFF_FFFF;
+    let numero = CONTADOR.fetch_add(1, Ordering::Relaxed) & 0xFFFF;
+    format!("chk_{micros:012x}{numero:04x}")
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Respuesta<T> {
+    #[serde(flatten)]
+    pub datos: T,
+    pub check_id: String,
+    pub limitaciones: &'static str,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Fallo {
     pub codigo: &'static str,
     pub mensaje: String,
+    pub check_id: String,
 }
 
 impl Fallo {
@@ -28,6 +52,7 @@ impl Fallo {
         Self {
             codigo: "PARAMETRO_INVALIDO",
             mensaje: mensaje.into(),
+            check_id: nuevo_check_id(),
         }
     }
 }
@@ -37,6 +62,7 @@ impl From<ErrorRut> for Fallo {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
+            check_id: nuevo_check_id(),
         }
     }
 }
@@ -46,6 +72,7 @@ impl From<ErrorIndicador> for Fallo {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
+            check_id: nuevo_check_id(),
         }
     }
 }
@@ -55,6 +82,7 @@ impl From<ErrorFeriado> for Fallo {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
+            check_id: nuevo_check_id(),
         }
     }
 }
@@ -64,6 +92,7 @@ impl From<ErrorTerritorio> for Fallo {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
+            check_id: nuevo_check_id(),
         }
     }
 }
@@ -138,31 +167,43 @@ impl<F: FuenteIndicadores> Consultas<F> {
     fn registrar<T>(
         &self,
         herramienta: &'static str,
+        limitaciones: &'static str,
         resultado: Result<T, Fallo>,
-    ) -> Result<T, Fallo> {
+    ) -> Result<Respuesta<T>, Fallo> {
         let estado = resultado
             .as_ref()
             .map_or_else(|fallo| fallo.codigo, |_| "ok");
         self.metricas.registrar_consulta(herramienta, estado);
-        tracing::info!(herramienta, resultado = estado, "consulta");
-        resultado
+        let respuesta = resultado.map(|datos| Respuesta {
+            datos,
+            check_id: nuevo_check_id(),
+            limitaciones,
+        });
+        let check_id = match &respuesta {
+            Ok(respuesta) => &respuesta.check_id,
+            Err(fallo) => &fallo.check_id,
+        };
+        tracing::info!(herramienta, resultado = estado, check_id = %check_id, "consulta");
+        respuesta
     }
 
-    pub fn validar_rut(&self, texto: &str) -> Result<ValidacionRut, Fallo> {
-        if let Ok(rut) = rut::validar(texto) {
-            tracing::info!(rut = %rut.enmascarado(), "validación de RUT");
-        }
-        self.registrar(
+    pub fn validar_rut(&self, texto: &str) -> Result<Respuesta<ValidacionRut>, Fallo> {
+        let respuesta = self.registrar(
             "validar_rut",
+            LIMITES_RUT,
             rut::validar_rut(texto, Utc::now()).map_err(Fallo::from),
-        )
+        );
+        if let (Ok(respuesta), Ok(rut)) = (&respuesta, rut::validar(texto)) {
+            tracing::info!(check_id = %respuesta.check_id, rut = %rut.enmascarado(), "validación de RUT");
+        }
+        respuesta
     }
 
     pub async fn obtener_indicador(
         &self,
         indicador: &str,
         fecha: Option<&str>,
-    ) -> Result<ValorIndicador, Fallo> {
+    ) -> Result<Respuesta<ValorIndicador>, Fallo> {
         let resultado = async {
             let fecha = fecha.map(leer_fecha).transpose()?;
             let indicador = indicador.parse()?;
@@ -173,7 +214,7 @@ impl<F: FuenteIndicadores> Consultas<F> {
         }
         .await;
 
-        self.registrar("obtener_indicador", resultado)
+        self.registrar("obtener_indicador", LIMITES_INDICADOR, resultado)
     }
 
     pub async fn convertir_monto(
@@ -182,7 +223,7 @@ impl<F: FuenteIndicadores> Consultas<F> {
         de: &str,
         a: &str,
         fecha: Option<&str>,
-    ) -> Result<Conversion, Fallo> {
+    ) -> Result<Respuesta<Conversion>, Fallo> {
         let resultado = async {
             let fecha = fecha.map(leer_fecha).transpose()?;
             let monto = leer_monto(monto)?;
@@ -195,28 +236,33 @@ impl<F: FuenteIndicadores> Consultas<F> {
         }
         .await;
 
-        self.registrar("convertir_monto", resultado)
+        self.registrar("convertir_monto", LIMITES_CONVERSION, resultado)
     }
 
-    pub fn es_feriado(&self, fecha: &str) -> Result<ConsultaFeriado, Fallo> {
+    pub fn es_feriado(&self, fecha: &str) -> Result<Respuesta<ConsultaFeriado>, Fallo> {
         let resultado =
             leer_fecha(fecha).and_then(|fecha| Ok(feriados::es_feriado(fecha, Utc::now())?));
-        self.registrar("es_feriado", resultado)
+        self.registrar("es_feriado", LIMITES_FERIADOS, resultado)
     }
 
-    pub fn listar_feriados(&self, anio: i32) -> Result<ListaFeriados, Fallo> {
+    pub fn listar_feriados(&self, anio: i32) -> Result<Respuesta<ListaFeriados>, Fallo> {
         self.registrar(
             "listar_feriados",
+            LIMITES_FERIADOS,
             feriados::listar_feriados(anio, Utc::now()).map_err(Fallo::from),
         )
     }
 
-    pub fn es_dia_habil(&self, fecha: &str, calendario: Option<&str>) -> Result<DiaHabil, Fallo> {
+    pub fn es_dia_habil(
+        &self,
+        fecha: &str,
+        calendario: Option<&str>,
+    ) -> Result<Respuesta<DiaHabil>, Fallo> {
         let resultado = leer_fecha(fecha).and_then(|fecha| {
             let calendario = leer_calendario(calendario)?;
             Ok(feriados::es_dia_habil(fecha, calendario, Utc::now())?)
         });
-        self.registrar("es_dia_habil", resultado)
+        self.registrar("es_dia_habil", LIMITES_FERIADOS, resultado)
     }
 
     pub fn sumar_dias_habiles(
@@ -224,7 +270,7 @@ impl<F: FuenteIndicadores> Consultas<F> {
         fecha: &str,
         dias: i64,
         calendario: Option<&str>,
-    ) -> Result<SumaDiasHabiles, Fallo> {
+    ) -> Result<Respuesta<SumaDiasHabiles>, Fallo> {
         let resultado = leer_fecha(fecha).and_then(|fecha| {
             let calendario = leer_calendario(calendario)?;
             Ok(feriados::sumar_dias_habiles(
@@ -234,20 +280,105 @@ impl<F: FuenteIndicadores> Consultas<F> {
                 Utc::now(),
             )?)
         });
-        self.registrar("sumar_dias_habiles", resultado)
+        self.registrar("sumar_dias_habiles", LIMITES_FERIADOS, resultado)
     }
 
-    pub fn buscar_comuna(&self, texto: &str) -> Result<BusquedaComunas, Fallo> {
+    pub fn buscar_comuna(&self, texto: &str) -> Result<Respuesta<BusquedaComunas>, Fallo> {
         self.registrar(
             "buscar_comuna",
+            LIMITES_TERRITORIO,
             territorio::buscar_comuna(texto, Utc::now()).map_err(Fallo::from),
         )
     }
 
-    pub fn listar_comunas(&self, region: &str) -> Result<ListaComunas, Fallo> {
+    pub fn listar_comunas(&self, region: &str) -> Result<Respuesta<ListaComunas>, Fallo> {
         self.registrar(
             "listar_comunas",
+            LIMITES_TERRITORIO,
             territorio::listar_comunas(region, Utc::now()).map_err(Fallo::from),
         )
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use std::collections::HashSet;
+
+    use chrono::DateTime;
+
+    use super::*;
+    use crate::indicadores::Observacion;
+
+    struct FuenteFija;
+
+    impl FuenteIndicadores for FuenteFija {
+        async fn leer(
+            &self,
+            _indicador: Indicador,
+            fecha: Option<NaiveDate>,
+            hoy: NaiveDate,
+        ) -> Result<Lectura, ErrorIndicador> {
+            Ok(Lectura {
+                observacion: Observacion {
+                    fecha: fecha.unwrap_or(hoy),
+                    valor: Decimal::new(900, 0),
+                },
+                fuente: "fija".to_string(),
+                dato_en: DateTime::UNIX_EPOCH,
+                dato_en_cache: false,
+                aviso: None,
+            })
+        }
+    }
+
+    #[test]
+    fn el_check_id_tiene_formato_fijo_y_no_se_repite() {
+        let ids: HashSet<String> = (0..1000).map(|_| nuevo_check_id()).collect();
+
+        assert_eq!(ids.len(), 1000);
+        assert!(
+            ids.iter()
+                .all(|id| id.len() == 20 && id.starts_with("chk_"))
+        );
+    }
+
+    #[test]
+    fn una_respuesta_buena_trae_check_id_y_limitaciones() {
+        let consultas = Consultas::nuevas(FuenteFija);
+        let respuesta = consultas.validar_rut("12.345.678-5").unwrap();
+
+        assert!(respuesta.check_id.starts_with("chk_"));
+        assert_eq!(respuesta.limitaciones, LIMITES_RUT);
+        let texto = serde_json::to_value(&respuesta).unwrap();
+        assert_eq!(texto["rut"], "12.345.678-5");
+        assert_eq!(texto["check_id"], respuesta.check_id);
+    }
+
+    #[test]
+    fn un_fallo_trae_check_id_distinto_en_cada_consulta() {
+        let consultas = Consultas::nuevas(FuenteFija);
+        let primero = consultas.validar_rut("12.345.678-9").unwrap_err();
+        let segundo = consultas.validar_rut("12.345.678-9").unwrap_err();
+
+        assert_eq!(primero.codigo, "RUT_INVALIDO");
+        assert!(primero.check_id.starts_with("chk_"));
+        assert_ne!(primero.check_id, segundo.check_id);
+    }
+
+    #[tokio::test]
+    async fn cada_familia_de_herramientas_declara_sus_limitaciones() {
+        let consultas = Consultas::nuevas(FuenteFija);
+
+        let indicador = consultas.obtener_indicador("uf", None).await.unwrap();
+        assert_eq!(indicador.limitaciones, LIMITES_INDICADOR);
+        let conversion = consultas
+            .convertir_monto("1", "UF", "CLP", None)
+            .await
+            .unwrap();
+        assert_eq!(conversion.limitaciones, LIMITES_CONVERSION);
+        let feriado = consultas.es_feriado("2026-12-25").unwrap();
+        assert_eq!(feriado.limitaciones, LIMITES_FERIADOS);
+        let comunas = consultas.listar_comunas("Maule").unwrap();
+        assert_eq!(comunas.limitaciones, LIMITES_TERRITORIO);
     }
 }

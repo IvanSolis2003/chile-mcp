@@ -7,7 +7,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use chile_core::consultas::{Consultas, Fallo};
+use chile_core::consultas::{Consultas, Fallo, Respuesta};
 use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
 use chile_core::rut::ValidacionRut;
@@ -118,7 +118,7 @@ fn leer<T>(parametros: Parametros<T>) -> Result<T, Response> {
     path = "/v1/rut/validar",
     params(ParametrosRut),
     responses(
-        (status = 200, body = ValidacionRut),
+        (status = 200, body = Respuesta<ValidacionRut>),
         (status = 400, body = Fallo, description = "RUT_INVALIDO o PARAMETRO_INVALIDO")
     )
 )]
@@ -140,7 +140,7 @@ pub async fn validar_rut<F: FuenteIndicadores>(
         ParametrosIndicador
     ),
     responses(
-        (status = 200, body = ValorIndicador),
+        (status = 200, body = Respuesta<ValorIndicador>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo, description = "FECHA_FUERA_DE_RANGO"),
         (status = 503, body = Fallo, description = "FUENTE_NO_DISPONIBLE")
@@ -166,7 +166,7 @@ pub async fn obtener_indicador<F: FuenteIndicadores>(
     path = "/v1/conversiones",
     params(ParametrosConversion),
     responses(
-        (status = 200, body = Conversion),
+        (status = 200, body = Respuesta<Conversion>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo),
         (status = 503, body = Fallo)
@@ -191,7 +191,7 @@ pub async fn convertir_monto<F: FuenteIndicadores>(
     path = "/v1/feriados/consultar",
     params(ParametrosFecha),
     responses(
-        (status = 200, body = ConsultaFeriado),
+        (status = 200, body = Respuesta<ConsultaFeriado>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo)
     )
@@ -211,7 +211,7 @@ pub async fn es_feriado<F: FuenteIndicadores>(
     path = "/v1/feriados/{anio}",
     params(("anio" = i32, Path, description = "Año con datos disponibles")),
     responses(
-        (status = 200, body = ListaFeriados),
+        (status = 200, body = Respuesta<ListaFeriados>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo)
     )
@@ -233,7 +233,7 @@ pub async fn listar_feriados<F: FuenteIndicadores>(
     path = "/v1/dias-habiles/consultar",
     params(ParametrosDiaHabil),
     responses(
-        (status = 200, body = DiaHabil),
+        (status = 200, body = Respuesta<DiaHabil>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo)
     )
@@ -253,7 +253,7 @@ pub async fn es_dia_habil<F: FuenteIndicadores>(
     path = "/v1/dias-habiles/sumar",
     params(ParametrosSuma),
     responses(
-        (status = 200, body = SumaDiasHabiles),
+        (status = 200, body = Respuesta<SumaDiasHabiles>),
         (status = 400, body = Fallo),
         (status = 404, body = Fallo)
     )
@@ -272,7 +272,7 @@ pub async fn sumar_dias_habiles<F: FuenteIndicadores>(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
-    responses((status = 200, body = BusquedaComunas), (status = 400, body = Fallo))
+    responses((status = 200, body = Respuesta<BusquedaComunas>), (status = 400, body = Fallo))
 )]
 pub async fn buscar_comuna<F: FuenteIndicadores>(
     State(consultas): Estado<F>,
@@ -288,7 +288,7 @@ pub async fn buscar_comuna<F: FuenteIndicadores>(
     get,
     path = "/v1/comunas",
     params(ParametrosRegion),
-    responses((status = 200, body = ListaComunas), (status = 400, body = Fallo))
+    responses((status = 200, body = Respuesta<ListaComunas>), (status = 400, body = Fallo))
 )]
 pub async fn listar_comunas<F: FuenteIndicadores>(
     State(consultas): Estado<F>,

@@ -61,6 +61,18 @@ async fn assert_exito(base: &str, ruta: &str) -> Value {
     assert_eq!(estado, StatusCode::OK, "{ruta}: {cuerpo}");
     assert!(cuerpo["fuente"].is_string(), "{ruta} sin fuente");
     assert!(cuerpo["consultado_en"].is_string(), "{ruta} sin fecha");
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_")),
+        "{ruta} sin check_id"
+    );
+    assert!(
+        cuerpo["limitaciones"]
+            .as_str()
+            .is_some_and(|texto| !texto.is_empty()),
+        "{ruta} sin limitaciones"
+    );
     cuerpo
 }
 
@@ -69,6 +81,12 @@ async fn assert_error(base: &str, ruta: &str, estado: StatusCode, codigo: &str) 
     assert_eq!(recibido, estado, "{ruta}: {cuerpo}");
     assert_eq!(cuerpo["codigo"], codigo, "{ruta}");
     assert!(cuerpo["mensaje"].is_string(), "{ruta}");
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_")),
+        "{ruta} sin check_id"
+    );
 }
 
 #[tokio::test]
@@ -260,4 +278,6 @@ fn el_documento_openapi_describe_todas_las_rutas() {
         documento["components"]["securitySchemes"]["token"]["scheme"],
         "bearer"
     );
+    let esquemas = documento["components"]["schemas"].to_string();
+    assert!(esquemas.contains("check_id") && esquemas.contains("limitaciones"));
 }
