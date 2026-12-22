@@ -1,4 +1,3 @@
-use std::fmt::Display;
 use std::sync::Arc;
 
 use chile_core::consultas::{Consultas, Fallo};
@@ -98,15 +97,18 @@ impl Monto {
 }
 
 fn responder<T: Serialize>(resultado: Result<T, Fallo>) -> CallToolResult {
-    match resultado.map(|valor| serde_json::to_value(valor)) {
-        Ok(Ok(valor)) => CallToolResult::structured(valor),
-        Ok(Err(_)) => rechazo("DATOS_INVALIDOS", "no se pudo armar la respuesta"),
-        Err(fallo) => rechazo(fallo.codigo, fallo.mensaje),
-    }
-}
+    let (valor, es_error) = match resultado {
+        Ok(valor) => (serde_json::to_value(valor), false),
+        Err(fallo) => (serde_json::to_value(fallo), true),
+    };
 
-fn rechazo(codigo: &str, mensaje: impl Display) -> CallToolResult {
-    CallToolResult::structured_error(json!({"codigo": codigo, "mensaje": mensaje.to_string()}))
+    match (valor, es_error) {
+        (Ok(valor), false) => CallToolResult::structured(valor),
+        (Ok(valor), true) => CallToolResult::structured_error(valor),
+        (Err(_), _) => CallToolResult::structured_error(
+            json!({"codigo": "DATOS_INVALIDOS", "mensaje": "no se pudo armar la respuesta"}),
+        ),
+    }
 }
 
 #[derive(Debug)]

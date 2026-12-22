@@ -19,6 +19,15 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
 
+## Qué trae cada respuesta
+
+Además de los datos, toda respuesta incluye `fuente` y `consultado_en`. Las consultas que salen bien suman:
+
+| Campo | Qué es |
+| --- | --- |
+| `check_id` | Identificador de la consulta, por ejemplo `chk_0123456789ab0001`. También queda en los registros del servidor y en los errores, para rastrear un caso |
+| `limitaciones` | Nota con lo que la fuente no cubre o no garantiza |
+
 ## Acceso
 
 Todas las rutas, salvo `/health` y `/openapi.json`, piden `Authorization: Bearer <CHILE_MCP_TOKEN>`. El límite es de 300 solicitudes por minuto, compartido con MCP, y se cambia con `CHILE_MCP_LIMITE_POR_MINUTO`.

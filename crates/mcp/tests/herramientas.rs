@@ -82,13 +82,29 @@ fn contenido(resultado: &CallToolResult) -> &Value {
 
 fn assert_exito(resultado: &CallToolResult) -> &Value {
     assert_eq!(resultado.is_error, Some(false), "{resultado:?}");
-    contenido(resultado)
+    let datos = contenido(resultado);
+    assert!(
+        datos["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(
+        datos["limitaciones"]
+            .as_str()
+            .is_some_and(|texto| !texto.is_empty())
+    );
+    datos
 }
 
 fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
     assert_eq!(resultado.is_error, Some(true), "{resultado:?}");
     assert_eq!(contenido(resultado)["codigo"], codigo);
     assert!(contenido(resultado)["mensaje"].is_string());
+    assert!(
+        contenido(resultado)["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
     contenido(resultado)
 }
 
