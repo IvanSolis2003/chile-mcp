@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "chile-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -275,7 +275,7 @@ dependencies = [
 
 [[package]]
 name = "chile-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chile-core",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "chile-providers"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chile-core",
  "chrono",
@@ -310,7 +310,7 @@ dependencies = [
 
 [[package]]
 name = "chile-rest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axum",
  "chile-core",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "chile-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "axum",

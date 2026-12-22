@@ -35,10 +35,10 @@ Los indicadores usan la [API del Banco Central de Chile](https://si3.bcentral.cl
 ### Con Docker
 
 ```bash
-docker build -t chile-mcp:0.1.0 .
+docker build -t chile-mcp:0.2.0 .
 export CHILE_MCP_TOKEN="$(openssl rand -hex 32)"
 export BDE_TOKEN="<token del Banco Central>"
-docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.1.0
+docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.2.0
 ```
 
 Para dejarlo junto a n8n en la misma red de Docker, usa [`compose.yaml`](compose.yaml); los pasos están en [docs/mcp.md](docs/mcp.md#desplegar-con-docker-junto-a-n8n).
@@ -88,7 +88,7 @@ claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Author
   "mcpServers": {
     "chile": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.1.0", "stdio"],
+      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.2.0", "stdio"],
       "env": { "BDE_TOKEN": "<token del Banco Central>" }
     }
   }
