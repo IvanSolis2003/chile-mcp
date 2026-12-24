@@ -1,12 +1,14 @@
 # Servidor MCP
 
-Expone once herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios` y `calcular_hora_extra`.
+Expone doce herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra` y `reajustar_por_ipc`.
 
-Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`.
+Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`, `IPC_NO_PUBLICADO`.
 
 `calcular_honorarios` recibe `monto`, `tipo_monto` (`bruto` o `liquido`) y `fecha_emision`. Los mismos datos y errores salen por REST en `POST /v1/honorarios/calcular` (ver [docs/rest.md](rest.md#calculadoras)).
 
 `calcular_hora_extra` recibe `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha` y, opcional, `recargo` (fracción: `0.5` es 50 %, el mínimo y el valor por defecto). Por REST: `POST /v1/horas-extra/calcular`.
+
+`reajustar_por_ipc` recibe `monto`, `mes_inicial` y `mes_final` (`AAAA-MM`). Por REST: `POST /v1/ipc/reajustar`.
 
 ## Ejecución
 

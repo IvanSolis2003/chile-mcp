@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios y horas extra. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra y reajuste por IPC. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -109,6 +109,16 @@ struct ParametrosHoraExtra {
     fecha: String,
     /// Recargo como fracción del valor de la hora: 0.5 es 50 %, que es el mínimo y el valor por defecto.
     recargo: Option<Monto>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosReajuste {
+    /// Monto a reajustar en pesos enteros, como número o texto.
+    monto: Monto,
+    /// Mes del monto original en formato AAAA-MM, por ejemplo "2025-07".
+    mes_inicial: String,
+    /// Mes hasta el que se reajusta en formato AAAA-MM, por ejemplo "2026-07".
+    mes_final: String,
 }
 
 impl Monto {
@@ -299,6 +309,26 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
                     .map(|recargo| recargo.como_texto())
                     .as_deref(),
             ),
+        )
+    }
+
+    #[tool(
+        name = "reajustar_por_ipc",
+        description = "Reajusta un monto en pesos por la variación del IPC entre dos meses (AAAA-MM) usando el índice general del IPC del INE, con la variación redondeada a un decimal como la publica el INE. Devuelve monto reajustado, diferencia, variación e índices. Si el mes final aún no se publica responde IPC_NO_PUBLICADO con el último mes disponible. El contrato define qué meses comparar; cálculo orientativo, no es asesoría legal.",
+        annotations(read_only_hint = true)
+    )]
+    async fn reajustar_por_ipc(
+        &self,
+        Parameters(parametros): Parameters<ParametrosReajuste>,
+    ) -> CallToolResult {
+        responder(
+            self.consultas
+                .reajustar_por_ipc(
+                    &parametros.monto.como_texto(),
+                    &parametros.mes_inicial,
+                    &parametros.mes_final,
+                )
+                .await,
         )
     }
 

@@ -12,6 +12,7 @@ use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHab
 use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
+use chile_core::reajuste::CalculoReajuste;
 use chile_core::rut::ValidacionRut;
 use chile_core::territorio::{BusquedaComunas, ListaComunas};
 use serde::{Deserialize, Serialize};
@@ -132,10 +133,22 @@ pub struct CuerpoHoraExtra {
     recargo: Option<Monto>,
 }
 
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoReajuste {
+    /// Monto a reajustar en pesos enteros, como número o texto.
+    monto: Monto,
+    /// Mes del monto original en formato AAAA-MM.
+    mes_inicial: String,
+    /// Mes hasta el que se reajusta en formato AAAA-MM.
+    mes_final: String,
+}
+
 fn rechazo(fallo: Fallo) -> Response {
     let estado = match fallo.codigo {
         "RUT_INVALIDO" | "PARAMETRO_INVALIDO" => StatusCode::BAD_REQUEST,
-        "FECHA_FUERA_DE_RANGO" | "PARAMETRO_NO_VIGENTE" => StatusCode::NOT_FOUND,
+        "FECHA_FUERA_DE_RANGO" | "PARAMETRO_NO_VIGENTE" | "IPC_NO_PUBLICADO" => {
+            StatusCode::NOT_FOUND
+        }
         "FUENTE_NO_DISPONIBLE" => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
@@ -366,6 +379,33 @@ pub async fn calcular_hora_extra<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/ipc/reajustar",
+    request_body = CuerpoReajuste,
+    responses(
+        (status = 200, body = Respuesta<CalculoReajuste>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "IPC_NO_PUBLICADO o FECHA_FUERA_DE_RANGO"),
+        (status = 503, body = Fallo, description = "FUENTE_NO_DISPONIBLE")
+    )
+)]
+pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoReajuste>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(
+            consultas
+                .reajustar_por_ipc(&c.monto.como_texto(), &c.mes_inicial, &c.mes_final)
+                .await,
+        ),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con monto, mes_inicial y mes_final",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -431,6 +471,7 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
         .route("/v1/dias-habiles/sumar", get(sumar_dias_habiles::<F>))
         .route("/v1/honorarios/calcular", post(calcular_honorarios::<F>))
         .route("/v1/horas-extra/calcular", post(calcular_hora_extra::<F>))
+        .route("/v1/ipc/reajustar", post(reajustar_por_ipc::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))

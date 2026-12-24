@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chile_core::indicadores::{Indicador, ValorIndicador, obtener_indicador};
+use chile_core::indicadores::{FuenteIndicadores, Indicador, ValorIndicador, obtener_indicador};
 use chile_providers::{BancoCentral, ConCache, ConfiguracionBde, Respaldo};
 use chrono::{DateTime, NaiveDate, Utc};
 use wiremock::matchers::{method, query_param};
@@ -295,4 +295,98 @@ async fn sin_token_no_consulta_la_fuente() {
     assert_eq!(codigo, "FUENTE_NO_DISPONIBLE");
     assert!(mensaje.contains("BDE_TOKEN"), "{mensaje}");
     assert_eq!(consultas(&servidor).await, 0);
+}
+
+#[tokio::test]
+async fn el_indice_del_ipc_se_pide_por_mes_y_usa_la_memoria() {
+    let servidor = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(query_param("token", TOKEN))
+        .and(query_param("function", "GetSeries"))
+        .and(query_param("timeseries", "F074.IPC.IND.Z.EP23.C.M"))
+        .and(query_param("firstdate", "2026-11-01"))
+        .and(query_param("lastdate", "2026-11-01"))
+        .respond_with(respuesta(&[("01-11-2026", "114.77", "OK")]))
+        .mount(&servidor)
+        .await;
+    let fuente = fuente(&servidor);
+
+    let primero = fuente
+        .leer(
+            Indicador::IpcIndice,
+            Some(dia(2026, 11, 1)),
+            dia(2026, 12, 8),
+        )
+        .await
+        .unwrap();
+    let segundo = fuente
+        .leer(
+            Indicador::IpcIndice,
+            Some(dia(2026, 11, 1)),
+            dia(2026, 12, 8),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(primero.observacion.valor.to_string(), "114.77");
+    assert_eq!(primero.observacion.fecha, dia(2026, 11, 1));
+    assert!(!primero.dato_en_cache);
+    assert!(segundo.dato_en_cache);
+    assert_eq!(consultas(&servidor).await, 1);
+}
+
+#[tokio::test]
+async fn un_mes_del_ipc_sin_publicar_esta_fuera_de_rango() {
+    let servidor = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(respuesta(&[("01-12-2026", "NaN", "ND")]))
+        .mount(&servidor)
+        .await;
+
+    let error = fuente(&servidor)
+        .leer(
+            Indicador::IpcIndice,
+            Some(dia(2026, 12, 1)),
+            dia(2026, 12, 8),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.codigo(), "FECHA_FUERA_DE_RANGO");
+}
+
+#[tokio::test]
+async fn si_la_fuente_cae_el_indice_del_ipc_sale_del_respaldo_con_aviso() {
+    let servidor = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(respuesta(&[("01-11-2026", "114.77", "OK")]))
+        .up_to_n_times(1)
+        .mount(&servidor)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&servidor)
+        .await;
+    let fuente = fuente_con(configuracion(servidor.uri())).con_duracion(Duration::ZERO);
+
+    fuente
+        .leer(
+            Indicador::IpcIndice,
+            Some(dia(2026, 11, 1)),
+            dia(2026, 12, 8),
+        )
+        .await
+        .unwrap();
+    let guardado = fuente
+        .leer(
+            Indicador::IpcIndice,
+            Some(dia(2026, 11, 1)),
+            dia(2026, 12, 8),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(guardado.observacion.valor.to_string(), "114.77");
+    assert!(guardado.dato_en_cache);
+    assert!(guardado.aviso.is_some());
 }

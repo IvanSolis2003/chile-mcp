@@ -16,6 +16,7 @@ use crate::indicadores::{
     self, Conversion, ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Unidad, ValorIndicador,
 };
 use crate::metricas::Metricas;
+use crate::reajuste::{self, CalculoReajuste};
 use crate::rut::{self, ErrorRut, ValidacionRut};
 use crate::territorio::{self, BusquedaComunas, ErrorTerritorio, ListaComunas};
 
@@ -27,6 +28,7 @@ const LIMITES_CONVERSION: &str = "Usa los valores del Banco Central de la fecha 
 const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
 const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
 const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
+const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -127,6 +129,17 @@ fn leer_numero(texto: &str, nombre: &str) -> Result<Decimal, Fallo> {
 
 fn leer_monto(texto: &str) -> Result<Decimal, Fallo> {
     leer_numero(texto, "el monto")
+}
+
+fn leer_mes(texto: &str) -> Result<NaiveDate, Fallo> {
+    let limpio = texto.trim();
+    let valido = limpio.len() == 7 && limpio.as_bytes().get(4) == Some(&b'-');
+    valido
+        .then(|| NaiveDate::parse_from_str(&format!("{limpio}-01"), "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| {
+            Fallo::parametro_invalido(format!("el mes '{texto}' no tiene el formato AAAA-MM"))
+        })
 }
 
 fn leer_calendario(texto: Option<&str>) -> Result<Calendario, Fallo> {
@@ -256,6 +269,31 @@ impl<F: FuenteIndicadores> Consultas<F> {
         .await;
 
         self.registrar("convertir_monto", LIMITES_CONVERSION, resultado)
+    }
+
+    pub async fn reajustar_por_ipc(
+        &self,
+        monto: &str,
+        mes_inicial: &str,
+        mes_final: &str,
+    ) -> Result<Respuesta<CalculoReajuste>, Fallo> {
+        let resultado = async {
+            let monto = leer_monto(monto)?;
+            let mes_inicial = leer_mes(mes_inicial)?;
+            let mes_final = leer_mes(mes_final)?;
+            let calculo = reajuste::reajustar_por_ipc(
+                &self.medida(),
+                monto,
+                mes_inicial,
+                mes_final,
+                Utc::now(),
+            )
+            .await?;
+            Ok(calculo)
+        }
+        .await;
+
+        self.registrar("reajustar_por_ipc", LIMITES_REAJUSTE, resultado)
     }
 
     pub fn es_feriado(&self, fecha: &str) -> Result<Respuesta<ConsultaFeriado>, Fallo> {

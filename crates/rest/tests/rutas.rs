@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chile_core::consultas::Consultas;
 use chile_core::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion};
 use chile_rest::{documento_openapi, router_rest};
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate};
 use reqwest::StatusCode;
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -16,7 +16,7 @@ struct FuenteFija {
 impl FuenteIndicadores for FuenteFija {
     async fn leer(
         &self,
-        _indicador: Indicador,
+        indicador: Indicador,
         fecha: Option<NaiveDate>,
         hoy: NaiveDate,
     ) -> Result<Lectura, ErrorIndicador> {
@@ -24,6 +24,9 @@ impl FuenteIndicadores for FuenteFija {
             return Err(ErrorIndicador::FuenteNoDisponible(
                 "sin conexión de prueba".to_string(),
             ));
+        }
+        if indicador == Indicador::IpcIndice {
+            return indice_ipc(fecha.unwrap_or(hoy));
         }
 
         Ok(Lectura {
@@ -37,6 +40,32 @@ impl FuenteIndicadores for FuenteFija {
             aviso: None,
         })
     }
+}
+
+fn indice_ipc(mes: NaiveDate) -> Result<Lectura, ErrorIndicador> {
+    let valor = match (mes.year(), mes.month()) {
+        (2025, 7) => "108.62",
+        (2025, 11) => "109.47",
+        (2026, 7) => "112.45",
+        (2026, 11) => "114.77",
+        _ => {
+            return Err(ErrorIndicador::FechaFueraDeRango {
+                indicador: Indicador::IpcIndice.codigo(),
+                fecha: mes,
+            });
+        }
+    };
+
+    Ok(Lectura {
+        observacion: Observacion {
+            fecha: mes,
+            valor: valor.parse().unwrap(),
+        },
+        fuente: "fija".to_string(),
+        dato_en: DateTime::UNIX_EPOCH,
+        dato_en_cache: false,
+        aviso: None,
+    })
 }
 
 async fn levantar(disponible: bool) -> String {
@@ -389,6 +418,75 @@ async fn calcular_hora_extra_con_errores() {
 }
 
 #[tokio::test]
+async fn reajustar_por_ipc_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/ipc/reajustar",
+        r#"{"monto": 500000, "mes_inicial": "2025-07", "mes_final": "2026-07"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["variacion_porcentual"], "3.5");
+    assert_eq!(cuerpo["monto_reajustado"], "517500");
+    assert_eq!(cuerpo["indice_final"], "112.45");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"monto": 500000, "mes_inicial": "2026-07", "mes_final": "2026-12"}"#,
+            StatusCode::NOT_FOUND,
+            "IPC_NO_PUBLICADO",
+        ),
+        (
+            r#"{"monto": 500000, "mes_inicial": "1990-01", "mes_final": "2026-07"}"#,
+            StatusCode::NOT_FOUND,
+            "FECHA_FUERA_DE_RANGO",
+        ),
+        (
+            r#"{"monto": 500000, "mes_inicial": "2026-07", "mes_final": "2025-07"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"monto": 500000, "mes_inicial": "julio", "mes_final": "2026-07"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"monto": 500000}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/ipc/reajustar", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+    }
+    let sin_fuente = levantar(false).await;
+    let (estado, respuesta) = enviar(
+        &sin_fuente,
+        "/v1/ipc/reajustar",
+        r#"{"monto": 500000, "mes_inicial": "2025-07", "mes_final": "2026-07"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(respuesta["codigo"], "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
 async fn calcular_honorarios_no_acepta_get_ni_parametros_en_la_url() {
     let base = levantar(true).await;
     let respuesta = reqwest::get(format!(
@@ -434,7 +532,11 @@ fn el_documento_openapi_describe_todas_las_rutas() {
     ] {
         assert!(documento["paths"][ruta]["get"].is_object(), "falta {ruta}");
     }
-    for ruta in ["/v1/honorarios/calcular", "/v1/horas-extra/calcular"] {
+    for ruta in [
+        "/v1/honorarios/calcular",
+        "/v1/horas-extra/calcular",
+        "/v1/ipc/reajustar",
+    ] {
         assert!(
             documento["paths"][ruta]["post"]["requestBody"].is_object(),
             "falta {ruta}"
