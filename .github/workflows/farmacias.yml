@@ -1,0 +1,29 @@
+name: Medición de farmacias de turno
+
+on:
+  schedule:
+    - cron: "30 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Medir
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "$(date -u +%F)" \> "2027-01-08" ]; then
+            echo "Estudio terminado: el workflow ya no mide."
+            exit 0
+          fi
+          node scripts/medir_farmacias.cjs mediciones
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: farmacias
+          path: mediciones
+          if-no-files-found: ignore
+          retention-days: 30
