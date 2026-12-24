@@ -326,6 +326,69 @@ async fn calcular_honorarios_con_errores() {
 }
 
 #[tokio::test]
+async fn calcular_hora_extra_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/horas-extra/calcular",
+        r#"{"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 10, "fecha": "2026-06-15"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["valor_hora_ordinaria"], "4444");
+    assert_eq!(cuerpo["valor_hora_extra"], "6667");
+    assert_eq!(cuerpo["total"], "66667");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+    assert_eq!(cuerpo["desglose"]["pasos"].as_array().unwrap().len(), 6);
+}
+
+#[tokio::test]
+async fn calcular_hora_extra_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 1, "fecha": "2024-04-25"}"#,
+            StatusCode::NOT_FOUND,
+            "PARAMETRO_NO_VIGENTE",
+        ),
+        (
+            r#"{"sueldo_mensual": 800000, "jornada_semanal": 44, "horas_extra": 1, "fecha": "2026-06-15"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 1, "fecha": "2026-06-15", "recargo": 0.4}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"sueldo_mensual": 800000}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/horas-extra/calcular", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+        assert!(
+            respuesta["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("chk_"))
+        );
+        assert!(!respuesta["mensaje"].as_str().unwrap().contains("800000"));
+    }
+}
+
+#[tokio::test]
 async fn calcular_honorarios_no_acepta_get_ni_parametros_en_la_url() {
     let base = levantar(true).await;
     let respuesta = reqwest::get(format!(
@@ -371,10 +434,12 @@ fn el_documento_openapi_describe_todas_las_rutas() {
     ] {
         assert!(documento["paths"][ruta]["get"].is_object(), "falta {ruta}");
     }
-    assert!(
-        documento["paths"]["/v1/honorarios/calcular"]["post"]["requestBody"].is_object(),
-        "falta /v1/honorarios/calcular"
-    );
+    for ruta in ["/v1/honorarios/calcular", "/v1/horas-extra/calcular"] {
+        assert!(
+            documento["paths"][ruta]["post"]["requestBody"].is_object(),
+            "falta {ruta}"
+        );
+    }
     assert_eq!(
         documento["components"]["securitySchemes"]["token"]["scheme"],
         "bearer"

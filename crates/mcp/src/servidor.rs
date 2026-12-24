@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas y retención de boletas de honorarios. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios y horas extra. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -95,6 +95,20 @@ struct ParametrosHonorarios {
     tipo_monto: String,
     /// Fecha de emisión de la boleta en formato AAAA-MM-DD; define la tasa de retención.
     fecha_emision: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosHoraExtra {
+    /// Sueldo mensual pactado en pesos enteros, como número o texto.
+    sueldo_mensual: Monto,
+    /// Jornada semanal en horas. Debe ser la jornada máxima vigente en la fecha (42 desde el 26-04-2026).
+    jornada_semanal: Monto,
+    /// Horas extra trabajadas; los minutos van como fracción de hora, por ejemplo 1.5.
+    horas_extra: Monto,
+    /// Fecha en que se hicieron las horas extra, en formato AAAA-MM-DD.
+    fecha: String,
+    /// Recargo como fracción del valor de la hora: 0.5 es 50 %, que es el mínimo y el valor por defecto.
+    recargo: Option<Monto>,
 }
 
 impl Monto {
@@ -263,6 +277,29 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
             &parametros.tipo_monto,
             &parametros.fecha_emision,
         ))
+    }
+
+    #[tool(
+        name = "calcular_hora_extra",
+        description = "Calcula el valor de la hora ordinaria, el de la hora extra y el total a pagar por horas extra de un trabajador con sueldo mensual en Chile, con el método de la Dirección del Trabajo (sueldo ÷ 30 × 28 ÷ (4 × jornada)) y recargo mínimo de 50 %. Solo acepta la jornada máxima vigente en la fecha. Incluye el desglose paso a paso; cálculo orientativo, no es asesoría laboral.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_hora_extra(
+        &self,
+        Parameters(parametros): Parameters<ParametrosHoraExtra>,
+    ) -> CallToolResult {
+        responder(
+            self.consultas.calcular_hora_extra(
+                &parametros.sueldo_mensual.como_texto(),
+                &parametros.jornada_semanal.como_texto(),
+                &parametros.horas_extra.como_texto(),
+                &parametros.fecha,
+                parametros
+                    .recargo
+                    .map(|recargo| recargo.como_texto())
+                    .as_deref(),
+            ),
+        )
     }
 
     #[tool(

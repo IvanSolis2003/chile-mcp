@@ -16,6 +16,7 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `GET /v1/comunas/buscar` | `texto` |
 | `GET /v1/comunas` | `region` |
 | `POST /v1/honorarios/calcular` | cuerpo JSON: `monto`, `tipo_monto` (`bruto` o `liquido`), `fecha_emision` |
+| `POST /v1/horas-extra/calcular` | cuerpo JSON: `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha`, `recargo` opcional |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -48,6 +49,8 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 ```
 
 `calcular_honorarios` devuelve `bruto`, `retencion`, `liquido`, `tasa` y un `desglose` con los pasos, el parámetro normativo usado (con su norma y fuente) y los supuestos. La tasa sale de `data/normativa/` según `fecha_emision`; si no hay una tasa vigente para esa fecha responde `PARAMETRO_NO_VIGENTE`. Los montos van en pesos enteros y se redondean al peso más cercano, como en los ejemplos del SII.
+
+`calcular_hora_extra` devuelve `valor_hora_ordinaria`, `valor_hora_extra`, `total` y el `desglose`. Usa el método de la Dirección del Trabajo: sueldo ÷ 30 × 28 ÷ (4 × jornada semanal), con recargo mínimo de 50 % (`recargo` va como fracción, `0.5`). Solo acepta la jornada máxima vigente en la `fecha` (42 horas desde el 26-04-2026), porque la Dirección del Trabajo solo publica el cálculo para esa jornada. Los resultados se redondean al peso, pero el total se calcula con el valor exacto de la hora: 10 horas con sueldo de $800.000 dan $66.667, no $66.670.
 
 ## Errores
 

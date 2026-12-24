@@ -6,10 +6,12 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::calculo::ErrorCalculo;
 use crate::feriados::{
     self, Calendario, ConsultaFeriado, DiaHabil, ErrorFeriado, ListaFeriados, SumaDiasHabiles,
 };
-use crate::honorarios::{self, CalculoHonorarios, ErrorHonorarios};
+use crate::honorarios::{self, CalculoHonorarios};
+use crate::hora_extra::{self, CalculoHoraExtra};
 use crate::indicadores::{
     self, Conversion, ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Unidad, ValorIndicador,
 };
@@ -24,6 +26,7 @@ const LIMITES_INDICADOR: &str = "Serie publicada por el Banco Central de Chile. 
 const LIMITES_CONVERSION: &str = "Usa los valores del Banco Central de la fecha pedida, no una cotización de compra o venta. El resultado se redondea a 6 decimales.";
 const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
 const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
+const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -89,8 +92,8 @@ impl From<ErrorFeriado> for Fallo {
     }
 }
 
-impl From<ErrorHonorarios> for Fallo {
-    fn from(error: ErrorHonorarios) -> Self {
+impl From<ErrorCalculo> for Fallo {
+    fn from(error: ErrorCalculo) -> Self {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
@@ -115,11 +118,15 @@ fn leer_fecha(texto: &str) -> Result<NaiveDate, Fallo> {
     })
 }
 
-fn leer_monto(texto: &str) -> Result<Decimal, Fallo> {
+fn leer_numero(texto: &str, nombre: &str) -> Result<Decimal, Fallo> {
     let limpio = texto.trim();
     Decimal::from_str(limpio)
         .or_else(|_| Decimal::from_scientific(limpio))
-        .map_err(|_| Fallo::parametro_invalido(format!("el monto '{texto}' no es un número")))
+        .map_err(|_| Fallo::parametro_invalido(format!("{nombre} '{texto}' no es un número")))
+}
+
+fn leer_monto(texto: &str) -> Result<Decimal, Fallo> {
+    leer_numero(texto, "el monto")
 }
 
 fn leer_calendario(texto: Option<&str>) -> Result<Calendario, Fallo> {
@@ -313,6 +320,34 @@ impl<F: FuenteIndicadores> Consultas<F> {
             )?)
         })();
         self.registrar("calcular_honorarios", LIMITES_HONORARIOS, resultado)
+    }
+
+    pub fn calcular_hora_extra(
+        &self,
+        sueldo_mensual: &str,
+        jornada_semanal: &str,
+        horas_extra: &str,
+        fecha: &str,
+        recargo: Option<&str>,
+    ) -> Result<Respuesta<CalculoHoraExtra>, Fallo> {
+        let resultado = (|| {
+            let sueldo_mensual = leer_monto(sueldo_mensual)?;
+            let jornada_semanal = leer_numero(jornada_semanal, "la jornada semanal")?;
+            let horas_extra = leer_numero(horas_extra, "las horas extra")?;
+            let recargo = recargo
+                .map(|texto| leer_numero(texto, "el recargo"))
+                .transpose()?;
+            let fecha = leer_fecha(fecha)?;
+            Ok(hora_extra::calcular_hora_extra(
+                sueldo_mensual,
+                jornada_semanal,
+                horas_extra,
+                fecha,
+                recargo,
+                Utc::now(),
+            )?)
+        })();
+        self.registrar("calcular_hora_extra", LIMITES_HORA_EXTRA, resultado)
     }
 
     pub fn buscar_comuna(&self, texto: &str) -> Result<Respuesta<BusquedaComunas>, Fallo> {

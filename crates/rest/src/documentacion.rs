@@ -7,7 +7,7 @@ use crate::rutas;
 #[openapi(
     info(
         title = "chile-mcp",
-        description = "Datos y cálculos de Chile: RUT, indicadores económicos, feriados, días hábiles, comunas y retención de honorarios. Toda respuesta incluye fuente y consultado_en."
+        description = "Datos y cálculos de Chile: RUT, indicadores económicos, feriados, días hábiles, comunas y retención de honorarios y horas extra. Toda respuesta incluye fuente y consultado_en."
     ),
     paths(
         rutas::validar_rut,
@@ -18,6 +18,7 @@ use crate::rutas;
         rutas::es_dia_habil,
         rutas::sumar_dias_habiles,
         rutas::calcular_honorarios,
+        rutas::calcular_hora_extra,
         rutas::buscar_comuna,
         rutas::listar_comunas,
         rutas::metricas,

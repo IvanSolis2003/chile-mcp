@@ -109,7 +109,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_diez_herramientas_con_descripcion() {
+async fn publica_las_once_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -120,6 +120,7 @@ async fn publica_las_diez_herramientas_con_descripcion() {
         [
             "buscar_comuna",
             "calcular_honorarios",
+            "calcular_hora_extra",
             "convertir_monto",
             "es_dia_habil",
             "es_feriado",
@@ -456,6 +457,61 @@ async fn calcular_honorarios_con_errores() {
         json!({"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "15-06-2026"}),
     ] {
         let resultado = llamar(&cliente, "calcular_honorarios", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
+}
+
+#[tokio::test]
+async fn calcular_hora_extra_con_sueldo_mensual() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_hora_extra",
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 10, "fecha": "2026-06-15"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["valor_hora_ordinaria"], "4444");
+    assert_eq!(datos["valor_hora_extra"], "6667");
+    assert_eq!(datos["total"], "66667");
+    assert_eq!(datos["recargo"], "0.5");
+    assert_eq!(datos["desglose"]["pasos"].as_array().unwrap().len(), 6);
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_hora_extra_acepta_recargo_y_horas_en_texto() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_hora_extra",
+        json!({"sueldo_mensual": "800000", "jornada_semanal": "42", "horas_extra": "1", "fecha": "2026-06-15", "recargo": 0.75}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["valor_hora_extra"], "7778");
+}
+
+#[tokio::test]
+async fn calcular_hora_extra_con_errores() {
+    let cliente = cliente(true).await;
+    let sin_jornada = llamar(
+        &cliente,
+        "calcular_hora_extra",
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 1, "fecha": "2024-04-25"}),
+    )
+    .await;
+    assert_error(&sin_jornada, "PARAMETRO_NO_VIGENTE");
+    for argumentos in [
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 44, "horas_extra": 1, "fecha": "2026-06-15"}),
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 1, "fecha": "2026-06-15", "recargo": 0.4}),
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 0, "fecha": "2026-06-15"}),
+        json!({"sueldo_mensual": 0, "jornada_semanal": 42, "horas_extra": 1, "fecha": "2026-06-15"}),
+        json!({"sueldo_mensual": "mucho", "jornada_semanal": 42, "horas_extra": 1, "fecha": "2026-06-15"}),
+        json!({"sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 1, "fecha": "15-06-2026"}),
+    ] {
+        let resultado = llamar(&cliente, "calcular_hora_extra", argumentos).await;
         assert_error(&resultado, "PARAMETRO_INVALIDO");
     }
 }
