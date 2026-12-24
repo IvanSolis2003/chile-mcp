@@ -103,6 +103,33 @@ async fn llamar(
         .unwrap()
 }
 
+#[tokio::test]
+async fn la_bateria_compartida_da_los_mismos_resultados() {
+    let bateria: Value = serde_json::from_str(include_str!("../../../pruebas/casos.json")).unwrap();
+    let cliente = cliente(true).await;
+    for caso in bateria["casos"].as_array().unwrap() {
+        let nombre = caso["nombre"].as_str().unwrap();
+        let resultado = cliente
+            .call_tool(
+                CallToolRequestParams::new(caso["herramienta"].as_str().unwrap().to_string())
+                    .with_arguments(caso["entrada"].as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap();
+        if let Some(codigo) = caso["error"].as_str() {
+            assert_eq!(resultado.is_error, Some(true), "{nombre}: {resultado:?}");
+            assert_eq!(contenido(&resultado)["codigo"], codigo, "{nombre}");
+            assert!(contenido(&resultado)["mensaje"].is_string(), "{nombre}");
+        } else {
+            let datos = assert_exito(&resultado);
+            for (ruta, esperado) in caso["esperado"].as_object().unwrap() {
+                let recibido = ruta.split('.').fold(datos, |actual, parte| &actual[parte]);
+                assert_eq!(recibido, esperado, "{nombre}: {ruta}");
+            }
+        }
+    }
+}
+
 fn contenido(resultado: &CallToolResult) -> &Value {
     resultado.structured_content.as_ref().unwrap()
 }

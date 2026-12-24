@@ -115,7 +115,9 @@ crates/providers   Banco Central y caché en SQLite
 crates/mcp         herramientas MCP
 crates/rest        API REST y OpenAPI
 crates/server      binario: arranque, token y límite de solicitudes
+crates/wasm        núcleo compilado a WebAssembly para la web ([detalle](docs/wasm.md))
 data/              feriados y territorio
+pruebas/           batería de casos compartida por REST, MCP y WebAssembly
 docs/              API, MCP, fuentes y mediciones
 examples/          flujo de ejemplo para n8n
 ```

@@ -7,7 +7,9 @@ use crate::calculo::{
     ErrorCalculo, a_pesos, demasiado_grande, exigir_pesos_enteros, paso, paso_en,
 };
 use crate::desglose::{Desglose, ParametroUsado};
-use crate::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, hoy_en_chile};
+use crate::indicadores::{
+    ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion, hoy_en_chile,
+};
 
 const MESES_A_REVISAR: u32 = 6;
 const NORMA_INDICE: &str =
@@ -87,6 +89,20 @@ fn indice_usado(mes: NaiveDate, lectura: &Lectura) -> ParametroUsado {
     }
 }
 
+fn validar(
+    monto: Decimal,
+    mes_inicial: NaiveDate,
+    mes_final: NaiveDate,
+) -> Result<Decimal, ErrorCalculo> {
+    let monto = exigir_pesos_enteros(monto, "monto")?;
+    if mes_final < mes_inicial {
+        return Err(ErrorCalculo::ParametroInvalido(
+            "el mes final no puede ser anterior al mes inicial".to_string(),
+        ));
+    }
+    Ok(monto)
+}
+
 pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
     fuente: &F,
     monto: Decimal,
@@ -94,12 +110,7 @@ pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
     mes_final: NaiveDate,
     ahora: DateTime<Utc>,
 ) -> Result<CalculoReajuste, ErrorCalculo> {
-    let monto = exigir_pesos_enteros(monto, "monto")?;
-    if mes_final < mes_inicial {
-        return Err(ErrorCalculo::ParametroInvalido(
-            "el mes final no puede ser anterior al mes inicial".to_string(),
-        ));
-    }
+    let monto = validar(monto, mes_inicial, mes_final)?;
 
     let hoy = hoy_en_chile(ahora);
     let final_leido = match leer_mes(fuente, mes_final, hoy).await {
@@ -124,6 +135,39 @@ pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
         Err(error) => return Err(error.into()),
     };
     let inicial_leido = leer_mes(fuente, mes_inicial, hoy).await?;
+
+    reajustar_con_lecturas(
+        monto,
+        mes_inicial,
+        &inicial_leido,
+        mes_final,
+        &final_leido,
+        ahora,
+    )
+}
+
+pub fn lectura_informada(mes: NaiveDate, indice: Decimal, ahora: DateTime<Utc>) -> Lectura {
+    Lectura {
+        observacion: Observacion {
+            fecha: mes,
+            valor: indice,
+        },
+        fuente: "índice informado por quien llama".to_string(),
+        dato_en: ahora,
+        dato_en_cache: false,
+        aviso: None,
+    }
+}
+
+pub fn reajustar_con_lecturas(
+    monto: Decimal,
+    mes_inicial: NaiveDate,
+    inicial_leido: &Lectura,
+    mes_final: NaiveDate,
+    final_leido: &Lectura,
+    ahora: DateTime<Utc>,
+) -> Result<CalculoReajuste, ErrorCalculo> {
+    let monto = validar(monto, mes_inicial, mes_final)?;
 
     let indice_inicial = inicial_leido.observacion.valor;
     let indice_final = final_leido.observacion.valor;
@@ -190,8 +234,8 @@ pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
                 paso("Diferencia", "monto reajustado − monto", diferencia),
             ],
             parametros_usados: vec![
-                indice_usado(mes_inicial, &inicial_leido),
-                indice_usado(mes_final, &final_leido),
+                indice_usado(mes_inicial, inicial_leido),
+                indice_usado(mes_final, final_leido),
             ],
             supuestos: vec![
                 "Se usa el índice general del IPC, no la suma ni la composición de las variaciones mensuales, porque estas ya vienen redondeadas.".to_string(),

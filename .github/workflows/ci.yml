@@ -18,3 +18,24 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: bash scripts/verificar_normativa.sh
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+      - run: cargo build -p chile-wasm --profile wasm --target wasm32-unknown-unknown --locked
+      - run: cargo install --locked --version 0.2.130 wasm-bindgen-cli
+      - run: wasm-bindgen --target nodejs --out-dir paquete/nodejs target/wasm32-unknown-unknown/wasm/chile_wasm.wasm
+      - run: wasm-bindgen --target web --out-dir paquete/web target/wasm32-unknown-unknown/wasm/chile_wasm.wasm
+      - run: node scripts/probar_wasm.cjs paquete/nodejs
+      - name: Tamaño del .wasm comprimido
+        run: |
+          bytes=$(gzip -9 -c paquete/web/chile_wasm_bg.wasm | wc -c)
+          echo "El .wasm pesa $bytes bytes con gzip (límite 307200)"
+          echo "### Tamaño del .wasm comprimido: $bytes bytes" >> "$GITHUB_STEP_SUMMARY"
+          test "$bytes" -le 307200
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chile-wasm
+          path: paquete/web

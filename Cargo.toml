@@ -6,6 +6,7 @@ members = [
     "crates/mcp",
     "crates/rest",
     "crates/server",
+    "crates/wasm",
 ]
 
 [workspace.package]
@@ -14,6 +15,7 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+wasm-bindgen = "=0.2.130"
 anyhow = "=1.0.105"
 axum = "=0.8.9"
 chile-core = { path = "crates/core" }
@@ -37,3 +39,11 @@ tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["json"] }
 utoipa = { version = "=6.0.0", features = ["chrono", "decimal"] }
 wiremock = "=0.6.5"
+
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -7,6 +7,7 @@ use crate::calculo::{
     ErrorCalculo, a_pesos, demasiado_grande, exigir_pesos_enteros, paso, paso_en,
 };
 use crate::desglose::{Desglose, ParametroUsado};
+use crate::entradas;
 use crate::normativa::{Tema, parametro_vigente};
 
 const MESES_DEL_ANIO: Decimal = Decimal::from_parts(12, 0, 0, false, 0);
@@ -28,6 +29,30 @@ pub enum Periodo {
         remuneracion: Decimal,
         fecha: NaiveDate,
     },
+}
+
+impl Periodo {
+    pub fn desde_texto(
+        remuneracion_mensual: Option<&str>,
+        fecha: Option<&str>,
+        remuneraciones_anuales: Option<&str>,
+        anio: Option<i32>,
+    ) -> Result<Self, String> {
+        match (remuneracion_mensual, fecha, remuneraciones_anuales, anio) {
+            (Some(remuneracion), Some(fecha), None, None) => Ok(Self::Mensual {
+                remuneracion: entradas::leer_numero(remuneracion, "la remuneración mensual")?,
+                fecha: entradas::leer_fecha(fecha)?,
+            }),
+            (None, None, Some(remuneraciones), Some(anio)) => Ok(Self::Anual {
+                remuneraciones: entradas::leer_numero(remuneraciones, "el total de remuneraciones")?,
+                anio,
+            }),
+            _ => Err(
+                "indica remuneracion_mensual y fecha, o remuneraciones_anuales y anio, pero no ambos"
+                    .to_string(),
+            ),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]

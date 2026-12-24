@@ -99,6 +99,74 @@ async fn enviar(base: &str, ruta: &str, cuerpo: &str) -> (StatusCode, Value) {
     (estado, serde_json::from_str(&texto).unwrap())
 }
 
+fn por_ruta<'a>(valor: &'a Value, ruta: &str) -> &'a Value {
+    ruta.split('.').fold(valor, |actual, parte| &actual[parte])
+}
+
+fn consulta_de(entrada: &Value) -> String {
+    let pares: Vec<String> = entrada
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(clave, valor)| match valor {
+            Value::String(texto) => format!("{clave}={texto}"),
+            otro => format!("{clave}={otro}"),
+        })
+        .collect();
+
+    pares.join("&")
+}
+
+#[tokio::test]
+async fn la_bateria_compartida_da_los_mismos_resultados() {
+    let bateria: Value = serde_json::from_str(include_str!("../../../pruebas/casos.json")).unwrap();
+    let base = levantar(true).await;
+    for caso in bateria["casos"].as_array().unwrap() {
+        let nombre = caso["nombre"].as_str().unwrap();
+        let entrada = &caso["entrada"];
+        let (estado, cuerpo) = match caso["herramienta"].as_str().unwrap() {
+            "validar_rut" => {
+                pedir(&base, &format!("/v1/rut/validar?{}", consulta_de(entrada))).await
+            }
+            "es_dia_habil" => {
+                pedir(
+                    &base,
+                    &format!("/v1/dias-habiles/consultar?{}", consulta_de(entrada)),
+                )
+                .await
+            }
+            "sumar_dias_habiles" => {
+                pedir(
+                    &base,
+                    &format!("/v1/dias-habiles/sumar?{}", consulta_de(entrada)),
+                )
+                .await
+            }
+            "calcular_honorarios" => {
+                enviar(&base, "/v1/honorarios/calcular", &entrada.to_string()).await
+            }
+            "calcular_hora_extra" => {
+                enviar(&base, "/v1/horas-extra/calcular", &entrada.to_string()).await
+            }
+            "reajustar_por_ipc" => enviar(&base, "/v1/ipc/reajustar", &entrada.to_string()).await,
+            "calcular_gratificacion" => {
+                enviar(&base, "/v1/gratificacion/calcular", &entrada.to_string()).await
+            }
+            otra => panic!("herramienta desconocida en la batería: {otra}"),
+        };
+        if let Some(codigo) = caso["error"].as_str() {
+            assert!(!estado.is_success(), "{nombre}: {cuerpo}");
+            assert_eq!(cuerpo["codigo"], codigo, "{nombre}");
+            assert!(cuerpo["mensaje"].is_string(), "{nombre}");
+        } else {
+            assert_eq!(estado, StatusCode::OK, "{nombre}: {cuerpo}");
+            for (ruta, esperado) in caso["esperado"].as_object().unwrap() {
+                assert_eq!(por_ruta(&cuerpo, ruta), esperado, "{nombre}: {ruta}");
+            }
+        }
+    }
+}
+
 async fn assert_exito(base: &str, ruta: &str) -> Value {
     let (estado, cuerpo) = pedir(base, ruta).await;
     assert_eq!(estado, StatusCode::OK, "{ruta}: {cuerpo}");
