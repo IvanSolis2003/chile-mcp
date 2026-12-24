@@ -1,12 +1,12 @@
 use std::str::FromStr;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use serde::Serialize;
-use thiserror::Error;
 use utoipa::ToSchema;
 
-use crate::desglose::{Desglose, ParametroUsado, Paso};
+use crate::calculo::{ErrorCalculo, a_pesos, demasiado_grande, exigir_pesos_enteros, paso};
+use crate::desglose::{Desglose, ParametroUsado};
 use crate::normativa::{ErrorNormativa, Tema, parametro_vigente};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -17,32 +17,15 @@ pub enum TipoMonto {
 }
 
 impl FromStr for TipoMonto {
-    type Err = ErrorHonorarios;
+    type Err = ErrorCalculo;
 
     fn from_str(texto: &str) -> Result<Self, Self::Err> {
         match texto.trim().to_lowercase().as_str() {
             "bruto" => Ok(Self::Bruto),
             "liquido" | "líquido" => Ok(Self::Liquido),
-            _ => Err(ErrorHonorarios::ParametroInvalido(format!(
+            _ => Err(ErrorCalculo::ParametroInvalido(format!(
                 "tipo de monto desconocido '{texto}', usa bruto o liquido"
             ))),
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum ErrorHonorarios {
-    #[error("parámetro no válido: {0}")]
-    ParametroInvalido(String),
-    #[error(transparent)]
-    Normativa(#[from] ErrorNormativa),
-}
-
-impl ErrorHonorarios {
-    pub fn codigo(&self) -> &'static str {
-        match self {
-            Self::ParametroInvalido(_) => "PARAMETRO_INVALIDO",
-            Self::Normativa(error) => error.codigo(),
         }
     }
 }
@@ -60,46 +43,19 @@ pub struct CalculoHonorarios {
     pub consultado_en: DateTime<Utc>,
 }
 
-fn a_pesos(valor: Decimal) -> Decimal {
-    valor.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-}
-
-fn demasiado_grande() -> ErrorHonorarios {
-    ErrorHonorarios::ParametroInvalido("el monto es demasiado grande para calcular".to_string())
-}
-
-fn paso(concepto: &str, formula: &str, valor: Decimal) -> Paso {
-    Paso {
-        concepto: concepto.to_string(),
-        formula: formula.to_string(),
-        valor,
-        unidad: "clp".to_string(),
-    }
-}
-
 pub fn calcular_honorarios(
     monto: Decimal,
     tipo_monto: TipoMonto,
     fecha_emision: NaiveDate,
     ahora: DateTime<Utc>,
-) -> Result<CalculoHonorarios, ErrorHonorarios> {
-    if monto <= Decimal::ZERO {
-        return Err(ErrorHonorarios::ParametroInvalido(
-            "el monto debe ser mayor que cero".to_string(),
-        ));
-    }
-    if !monto.fract().is_zero() {
-        return Err(ErrorHonorarios::ParametroInvalido(
-            "el monto debe venir en pesos enteros, sin decimales".to_string(),
-        ));
-    }
-    let monto = monto.normalize();
+) -> Result<CalculoHonorarios, ErrorCalculo> {
+    let monto = exigir_pesos_enteros(monto, "monto")?;
 
     let parametro = parametro_vigente(Tema::Honorarios, "retencion", fecha_emision)?;
     let tasa = parametro.valor;
     let complemento = Decimal::ONE - tasa;
     if tasa <= Decimal::ZERO || complemento <= Decimal::ZERO {
-        return Err(ErrorHonorarios::Normativa(ErrorNormativa::DatosInvalidos(
+        return Err(ErrorCalculo::Normativa(ErrorNormativa::DatosInvalidos(
             "honorarios",
         )));
     }
@@ -174,7 +130,7 @@ mod pruebas {
         monto: i64,
         tipo: TipoMonto,
         emision: &str,
-    ) -> Result<CalculoHonorarios, ErrorHonorarios> {
+    ) -> Result<CalculoHonorarios, ErrorCalculo> {
         calcular_honorarios(pesos(monto), tipo, fecha(emision), Utc::now())
     }
 

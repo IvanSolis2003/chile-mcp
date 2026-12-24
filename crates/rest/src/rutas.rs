@@ -10,6 +10,7 @@ use axum::{Json, Router};
 use chile_core::consultas::{Consultas, Fallo, Respuesta};
 use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
 use chile_core::honorarios::CalculoHonorarios;
+use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
 use chile_core::rut::ValidacionRut;
 use chile_core::territorio::{BusquedaComunas, ListaComunas};
@@ -115,6 +116,20 @@ pub struct CuerpoHonorarios {
     tipo_monto: String,
     /// Fecha de emisión de la boleta en formato AAAA-MM-DD; define la tasa de retención.
     fecha_emision: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoHoraExtra {
+    /// Sueldo mensual pactado en pesos enteros, como número o texto.
+    sueldo_mensual: Monto,
+    /// Jornada semanal en horas; debe ser la jornada máxima vigente en la fecha.
+    jornada_semanal: Monto,
+    /// Horas extra trabajadas; los minutos van como fracción de hora.
+    horas_extra: Monto,
+    /// Fecha en que se hicieron las horas extra, en formato AAAA-MM-DD.
+    fecha: String,
+    /// Recargo como fracción del valor de la hora; 0.5 (50 %) es el mínimo y el valor por defecto.
+    recargo: Option<Monto>,
 }
 
 fn rechazo(fallo: Fallo) -> Response {
@@ -323,6 +338,34 @@ pub async fn calcular_honorarios<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/horas-extra/calcular",
+    request_body = CuerpoHoraExtra,
+    responses(
+        (status = 200, body = Respuesta<CalculoHoraExtra>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "PARAMETRO_NO_VIGENTE: no hay jornada vigente para la fecha")
+    )
+)]
+pub async fn calcular_hora_extra<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoHoraExtra>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(consultas.calcular_hora_extra(
+            &c.sueldo_mensual.como_texto(),
+            &c.jornada_semanal.como_texto(),
+            &c.horas_extra.como_texto(),
+            &c.fecha,
+            c.recargo.map(|recargo| recargo.como_texto()).as_deref(),
+        )),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con sueldo_mensual, jornada_semanal, horas_extra y fecha",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -387,6 +430,7 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
         .route("/v1/dias-habiles/consultar", get(es_dia_habil::<F>))
         .route("/v1/dias-habiles/sumar", get(sumar_dias_habiles::<F>))
         .route("/v1/honorarios/calcular", post(calcular_honorarios::<F>))
+        .route("/v1/horas-extra/calcular", post(calcular_hora_extra::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))

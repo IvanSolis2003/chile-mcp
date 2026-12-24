@@ -33,6 +33,17 @@
       "fuente_url": "https://www.dt.gob.cl/portal/1628/w3-article-125909.html",
       "verificado_el": "2026-12-24",
       "nota": "Fechas del cronograma de la Dirección del Trabajo («5to año: 40 horas al 26 de abril de 2028»). No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "recargo_hora_extra_minimo",
+      "valor": "0.5",
+      "unidad": "fraccion",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 32",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-95182.html",
+      "verificado_el": "2026-12-24",
+      "nota": "La Dirección del Trabajo indica que a la hora ordinaria se le aumenta el 50 % (página modificada el 28-04-2026). No se leyó el texto del artículo 32 en la BCN. La fecha de inicio no consta en la fuente."
     }
   ]
 }
