@@ -22,6 +22,17 @@
       "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60162.html",
       "verificado_el": "2026-12-24",
       "nota": "Se mide con el ingreso mínimo mensual vigente al 31 de diciembre del respectivo año. La página no indica desde cuándo rige el tope."
+    },
+    {
+      "clave": "porcentaje_gratificacion",
+      "valor": "0.25",
+      "unidad": "fraccion",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 50",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60162.html",
+      "verificado_el": "2026-12-24",
+      "nota": "La Dirección del Trabajo indica «el 25% de lo devengado en el respectivo ejercicio comercial por concepto de remuneraciones mensuales» (página modificada el 19-12-2023; dictamen 54/1 de 2016). No se leyó el texto del artículo 50 en la BCN. La página no indica desde cuándo rige."
     }
   ]
 }

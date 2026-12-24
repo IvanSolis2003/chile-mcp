@@ -10,6 +10,7 @@ use crate::calculo::ErrorCalculo;
 use crate::feriados::{
     self, Calendario, ConsultaFeriado, DiaHabil, ErrorFeriado, ListaFeriados, SumaDiasHabiles,
 };
+use crate::gratificacion::{self, CalculoGratificacion, Periodo};
 use crate::honorarios::{self, CalculoHonorarios};
 use crate::hora_extra::{self, CalculoHoraExtra};
 use crate::indicadores::{
@@ -29,6 +30,7 @@ const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no ofic
 const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
 const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
 const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
+const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del Código del Trabajo (25 % de lo devengado con tope de 4,75 ingresos mínimos); no cubre la del artículo 47. El cálculo anual usa el ingreso mínimo vigente al 31 de diciembre. La modalidad mensual es una referencia NO OFICIAL: la Dirección del Trabajo no publica una cuota mensual, el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Qué conceptos cuentan como remuneración no está verificado en fuente oficial.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -269,6 +271,34 @@ impl<F: FuenteIndicadores> Consultas<F> {
         .await;
 
         self.registrar("convertir_monto", LIMITES_CONVERSION, resultado)
+    }
+
+    pub fn calcular_gratificacion(
+        &self,
+        remuneracion_mensual: Option<&str>,
+        fecha: Option<&str>,
+        remuneraciones_anuales: Option<&str>,
+        anio: Option<i32>,
+    ) -> Result<Respuesta<CalculoGratificacion>, Fallo> {
+        let resultado = (|| {
+            let periodo = match (remuneracion_mensual, fecha, remuneraciones_anuales, anio) {
+                (Some(remuneracion), Some(fecha), None, None) => Periodo::Mensual {
+                    remuneracion: leer_numero(remuneracion, "la remuneración mensual")?,
+                    fecha: leer_fecha(fecha)?,
+                },
+                (None, None, Some(remuneraciones), Some(anio)) => Periodo::Anual {
+                    remuneraciones: leer_numero(remuneraciones, "el total de remuneraciones")?,
+                    anio,
+                },
+                _ => {
+                    return Err(Fallo::parametro_invalido(
+                        "indica remuneracion_mensual y fecha, o remuneraciones_anuales y anio, pero no ambos",
+                    ));
+                }
+            };
+            Ok(gratificacion::calcular_gratificacion(periodo, Utc::now())?)
+        })();
+        self.registrar("calcular_gratificacion", LIMITES_GRATIFICACION, resultado)
     }
 
     pub async fn reajustar_por_ipc(

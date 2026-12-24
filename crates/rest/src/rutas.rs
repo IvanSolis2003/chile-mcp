@@ -9,6 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chile_core::consultas::{Consultas, Fallo, Respuesta};
 use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
+use chile_core::gratificacion::CalculoGratificacion;
 use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
@@ -141,6 +142,18 @@ pub struct CuerpoReajuste {
     mes_inicial: String,
     /// Mes hasta el que se reajusta en formato AAAA-MM.
     mes_final: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoGratificacion {
+    /// Modalidad mensual (referencia no oficial): remuneración mensual en pesos enteros. Va junto con fecha.
+    remuneracion_mensual: Option<Monto>,
+    /// Modalidad mensual: fecha en formato AAAA-MM-DD.
+    fecha: Option<String>,
+    /// Modalidad anual: total de remuneraciones devengadas en el año. Va junto con anio.
+    remuneraciones_anuales: Option<Monto>,
+    /// Modalidad anual: año de la gratificación.
+    anio: Option<i32>,
 }
 
 fn rechazo(fallo: Fallo) -> Response {
@@ -406,6 +419,39 @@ pub async fn reajustar_por_ipc<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/gratificacion/calcular",
+    request_body = CuerpoGratificacion,
+    responses(
+        (status = 200, body = Respuesta<CalculoGratificacion>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "PARAMETRO_NO_VIGENTE: no hay ingreso mínimo para la fecha")
+    )
+)]
+pub async fn calcular_gratificacion<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoGratificacion>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(
+            consultas.calcular_gratificacion(
+                c.remuneracion_mensual
+                    .map(|monto| monto.como_texto())
+                    .as_deref(),
+                c.fecha.as_deref(),
+                c.remuneraciones_anuales
+                    .map(|monto| monto.como_texto())
+                    .as_deref(),
+                c.anio,
+            ),
+        ),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con remuneracion_mensual y fecha, o remuneraciones_anuales y anio",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -472,6 +518,10 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
         .route("/v1/honorarios/calcular", post(calcular_honorarios::<F>))
         .route("/v1/horas-extra/calcular", post(calcular_hora_extra::<F>))
         .route("/v1/ipc/reajustar", post(reajustar_por_ipc::<F>))
+        .route(
+            "/v1/gratificacion/calcular",
+            post(calcular_gratificacion::<F>),
+        )
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))
