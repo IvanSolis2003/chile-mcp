@@ -56,6 +56,20 @@ async fn pedir(base: &str, ruta: &str) -> (StatusCode, Value) {
     (estado, serde_json::from_str(&texto).unwrap())
 }
 
+async fn enviar(base: &str, ruta: &str, cuerpo: &str) -> (StatusCode, Value) {
+    let respuesta = reqwest::Client::new()
+        .post(format!("{base}{ruta}"))
+        .header("content-type", "application/json")
+        .body(cuerpo.to_string())
+        .send()
+        .await
+        .unwrap();
+    let estado = respuesta.status();
+    let texto = respuesta.text().await.unwrap();
+
+    (estado, serde_json::from_str(&texto).unwrap())
+}
+
 async fn assert_exito(base: &str, ruta: &str) -> Value {
     let (estado, cuerpo) = pedir(base, ruta).await;
     assert_eq!(estado, StatusCode::OK, "{ruta}: {cuerpo}");
@@ -240,6 +254,89 @@ async fn comunas() {
 }
 
 #[tokio::test]
+async fn calcular_honorarios_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/honorarios/calcular",
+        r#"{"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["retencion"], "122000");
+    assert_eq!(cuerpo["liquido"], "678000");
+    assert_eq!(cuerpo["tasa"], "0.1525");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+    assert_eq!(cuerpo["desglose"]["pasos"].as_array().unwrap().len(), 3);
+
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/honorarios/calcular",
+        r#"{"monto": "800000", "tipo_monto": "liquido", "fecha_emision": "2027-06-15"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["bruto"], "952381");
+}
+
+#[tokio::test]
+async fn calcular_honorarios_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2024-12-31"}"#,
+            StatusCode::NOT_FOUND,
+            "PARAMETRO_NO_VIGENTE",
+        ),
+        (
+            r#"{"monto": 0, "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"monto": 800000, "tipo_monto": "neto", "fecha_emision": "2026-06-15"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"monto": 800000}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/honorarios/calcular", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+        assert!(
+            respuesta["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("chk_"))
+        );
+        assert!(!respuesta["mensaje"].as_str().unwrap().contains("800000"));
+    }
+}
+
+#[tokio::test]
+async fn calcular_honorarios_no_acepta_get_ni_parametros_en_la_url() {
+    let base = levantar(true).await;
+    let respuesta = reqwest::get(format!(
+        "{base}/v1/honorarios/calcular?monto=800000&tipo_monto=bruto&fecha_emision=2026-06-15"
+    ))
+    .await
+    .unwrap();
+    assert_eq!(respuesta.status(), StatusCode::METHOD_NOT_ALLOWED);
+}
+
+#[tokio::test]
 async fn las_metricas_cuentan_por_herramienta_y_por_fuente() {
     let base = levantar(true).await;
     assert_exito(&base, "/v1/indicadores/uf").await;
@@ -274,6 +371,10 @@ fn el_documento_openapi_describe_todas_las_rutas() {
     ] {
         assert!(documento["paths"][ruta]["get"].is_object(), "falta {ruta}");
     }
+    assert!(
+        documento["paths"]["/v1/honorarios/calcular"]["post"]["requestBody"].is_object(),
+        "falta /v1/honorarios/calcular"
+    );
     assert_eq!(
         documento["components"]["securitySchemes"]["token"]["scheme"],
         "bearer"

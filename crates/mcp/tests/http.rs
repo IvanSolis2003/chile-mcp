@@ -72,7 +72,7 @@ async fn un_cliente_mcp_llama_una_herramienta_por_http() {
     let transporte = StreamableHttpClientTransport::from_uri(url);
     let cliente = ().serve(transporte).await.unwrap();
     let herramientas = cliente.list_all_tools().await.unwrap();
-    assert_eq!(herramientas.len(), 9);
+    assert_eq!(herramientas.len(), 10);
 
     let resultado = cliente
         .call_tool(

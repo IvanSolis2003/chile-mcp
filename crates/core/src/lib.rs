@@ -1,6 +1,7 @@
 pub mod consultas;
 pub mod desglose;
 pub mod feriados;
+pub mod honorarios;
 pub mod indicadores;
 pub mod metricas;
 pub mod normativa;

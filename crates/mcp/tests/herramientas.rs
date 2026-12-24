@@ -109,7 +109,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_nueve_herramientas_con_descripcion() {
+async fn publica_las_diez_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -119,6 +119,7 @@ async fn publica_las_nueve_herramientas_con_descripcion() {
         nombres,
         [
             "buscar_comuna",
+            "calcular_honorarios",
             "convertir_monto",
             "es_dia_habil",
             "es_feriado",
@@ -397,4 +398,64 @@ async fn listar_comunas_de_region_desconocida_da_error() {
     let cliente = cliente(true).await;
     let resultado = llamar(&cliente, "listar_comunas", json!({"region": "Atlántida"})).await;
     assert_error(&resultado, "PARAMETRO_INVALIDO");
+}
+
+#[tokio::test]
+async fn calcular_honorarios_desde_el_bruto() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_honorarios",
+        json!({"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["bruto"], "800000");
+    assert_eq!(datos["retencion"], "122000");
+    assert_eq!(datos["liquido"], "678000");
+    assert_eq!(datos["tasa"], "0.1525");
+    assert_eq!(datos["desglose"]["pasos"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        datos["desglose"]["parametros_usados"][0]["nombre"],
+        "honorarios.retencion"
+    );
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_honorarios_desde_el_liquido_y_con_monto_en_texto() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_honorarios",
+        json!({"monto": "800000", "tipo_monto": "liquido", "fecha_emision": "2027-06-15"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["bruto"], "952381");
+    assert_eq!(datos["retencion"], "152381");
+    assert_eq!(datos["liquido"], "800000");
+}
+
+#[tokio::test]
+async fn calcular_honorarios_con_errores() {
+    let cliente = cliente(true).await;
+    let sin_tasa = llamar(
+        &cliente,
+        "calcular_honorarios",
+        json!({"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2024-12-31"}),
+    )
+    .await;
+    assert_error(&sin_tasa, "PARAMETRO_NO_VIGENTE");
+    for argumentos in [
+        json!({"monto": 0, "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}),
+        json!({"monto": -5, "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}),
+        json!({"monto": "mucho", "tipo_monto": "bruto", "fecha_emision": "2026-06-15"}),
+        json!({"monto": 800000, "tipo_monto": "neto", "fecha_emision": "2026-06-15"}),
+        json!({"monto": 800000, "tipo_monto": "bruto", "fecha_emision": "15-06-2026"}),
+    ] {
+        let resultado = llamar(&cliente, "calcular_honorarios", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
 }

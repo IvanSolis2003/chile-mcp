@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles y comunas. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas y retención de boletas de honorarios. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -85,6 +85,16 @@ struct ParametrosTexto {
 struct ParametrosRegion {
     /// Región por nombre, alias o código, por ejemplo "Maule", "VII" o "07".
     region: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosHonorarios {
+    /// Monto en pesos enteros, como número o texto, por ejemplo 800000.
+    monto: Monto,
+    /// Qué es el monto: bruto (lo que se cobra) o liquido (lo que se quiere recibir).
+    tipo_monto: String,
+    /// Fecha de emisión de la boleta en formato AAAA-MM-DD; define la tasa de retención.
+    fecha_emision: String,
 }
 
 impl Monto {
@@ -236,6 +246,22 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
             &parametros.fecha,
             parametros.dias,
             parametros.calendario.as_deref(),
+        ))
+    }
+
+    #[tool(
+        name = "calcular_honorarios",
+        description = "Calcula la retención de una boleta de honorarios en Chile: de un monto bruto entrega retención y líquido, y de un líquido entrega el bruto necesario. La tasa depende de la fecha de emisión. Incluye el desglose paso a paso. La retención es un anticipo, no el impuesto final; cálculo orientativo, no es asesoría tributaria.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_honorarios(
+        &self,
+        Parameters(parametros): Parameters<ParametrosHonorarios>,
+    ) -> CallToolResult {
+        responder(self.consultas.calcular_honorarios(
+            &parametros.monto.como_texto(),
+            &parametros.tipo_monto,
+            &parametros.fecha_emision,
         ))
     }
 
