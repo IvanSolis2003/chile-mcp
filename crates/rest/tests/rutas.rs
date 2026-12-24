@@ -749,3 +749,151 @@ async fn crear_recordatorio_con_errores() {
         assert!(!respuesta["mensaje"].as_str().unwrap().contains("Secreto"));
     }
 }
+
+#[tokio::test]
+async fn calcular_feriado_proporcional_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/feriado-proporcional/calcular",
+        r#"{"fecha_termino": "2026-12-01", "meses": 3, "dias": 0, "remuneracion_diaria": 30000}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["dias_habiles"], "3.75");
+    assert_eq!(cuerpo["dias_inhabiles"], 2);
+    assert_eq!(cuerpo["dias_a_indemnizar"], "5.75");
+    assert_eq!(cuerpo["monto"], "172500");
+    assert_eq!(cuerpo["experimental"], true);
+    assert!(cuerpo["desglose"]["pasos"].is_array());
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_feriado_proporcional_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"fecha_termino": "2026-12-01", "meses": 12, "dias": 0, "remuneracion_diaria": 98765}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"fecha_termino": "2030-05-15", "meses": 1, "dias": 0, "remuneracion_diaria": 98765}"#,
+            StatusCode::NOT_FOUND,
+            "FECHA_FUERA_DE_RANGO",
+        ),
+        (
+            r#"{"fecha_termino": "2026-12-01"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) =
+            enviar(&base, "/v1/feriado-proporcional/calcular", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+        assert!(!respuesta["mensaje"].as_str().unwrap().contains("98765"));
+    }
+}
+
+const FINIQUITO: &str = r#"{
+    "fecha_inicio": "2025-03-01",
+    "fecha_termino": "2026-12-23",
+    "fecha_pago": "2026-12-24",
+    "base_indemnizatoria": 1000000,
+    "aviso_30_dias": false,
+    "causal": "necesidades_de_la_empresa",
+    "tipo_contrato": "indefinido",
+    "trabajadora_casa_particular": false,
+    "indemnizacion_pactada": false,
+    "feriado": {"meses": 0, "dias": 0, "feriado_pendiente": 3, "remuneracion_diaria": 30000},
+    "remuneraciones_pendientes": 250000
+}"#;
+
+#[tokio::test]
+async fn calcular_finiquito_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(&base, "/v1/finiquito/calcular", FINIQUITO).await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["tope_base"], "81000");
+    assert_eq!(cuerpo["tope_base_aplicado"], true);
+    assert_eq!(cuerpo["base_usada"], "81000");
+    assert_eq!(cuerpo["indemnizacion_anios_servicio"], "162000");
+    assert_eq!(cuerpo["indemnizacion_aviso_previo"], "81000");
+    assert_eq!(cuerpo["feriado"]["monto"], "180000");
+    assert_eq!(cuerpo["remuneraciones_pendientes"], "250000");
+    assert_eq!(cuerpo["total"], "673000");
+    assert_eq!(cuerpo["uf"]["fecha"], "2026-11-30");
+    assert_eq!(cuerpo["experimental"], true);
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_finiquito_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            FINIQUITO.replace("necesidades_de_la_empresa", "renuncia"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            FINIQUITO.replace(r#""indefinido""#, r#""obra_o_faena""#),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            FINIQUITO.replace(
+                r#""trabajadora_casa_particular": false"#,
+                r#""trabajadora_casa_particular": true"#,
+            ),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            FINIQUITO.replace("2025-03-01", "1981-08-13"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            FINIQUITO.replace(
+                "\"base_indemnizatoria\": 1000000",
+                "\"base_indemnizatoria\": 987654.5",
+            ),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            r#"{"fecha_inicio": "2025-03-01"}"#.to_string(),
+            StatusCode::BAD_REQUEST,
+        ),
+        ("no es json".to_string(), StatusCode::BAD_REQUEST),
+    ];
+    for (cuerpo, estado) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/finiquito/calcular", &cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], "PARAMETRO_INVALIDO", "{cuerpo}");
+        assert!(!respuesta["mensaje"].as_str().unwrap().contains("987654"));
+    }
+    let lejano = FINIQUITO
+        .replace("2026-12-23", "2030-05-15")
+        .replace("2026-12-24", "2030-05-15");
+    let (recibido, respuesta) = enviar(&base, "/v1/finiquito/calcular", &lejano).await;
+    assert_eq!(recibido, StatusCode::NOT_FOUND, "{respuesta}");
+    assert_eq!(respuesta["codigo"], "FECHA_FUERA_DE_RANGO");
+
+    let sin_fuente = levantar(false).await;
+    let (recibido, respuesta) = enviar(&sin_fuente, "/v1/finiquito/calcular", FINIQUITO).await;
+    assert_eq!(recibido, StatusCode::SERVICE_UNAVAILABLE, "{respuesta}");
+    assert_eq!(respuesta["codigo"], "FUENTE_NO_DISPONIBLE");
+}

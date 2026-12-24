@@ -20,6 +20,8 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `POST /v1/ipc/reajustar` | cuerpo JSON: `monto`, `mes_inicial`, `mes_final` (`AAAA-MM`) |
 | `POST /v1/gratificacion/calcular` | cuerpo JSON: `remuneraciones_anuales` y `anio`, o `remuneracion_mensual` y `fecha` |
 | `POST /v1/recordatorios/crear` | cuerpo JSON: `titulo`, `fecha`, `dias_aviso`, `ajuste`, `descripcion` opcional |
+| `POST /v1/feriado-proporcional/calcular` | cuerpo JSON: `fecha_termino`, `meses`, `dias`, `remuneracion_diaria`, `dias_feriado_anual` y `feriado_pendiente` opcionales |
+| `POST /v1/finiquito/calcular` | cuerpo JSON: ver [docs/finiquito.md](finiquito.md) |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -78,6 +80,21 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 - El evento es de día completo en `fecha_final`. La alarma suena a las 09:00 hora local de `fecha_aviso`, que son `dias_aviso` días corridos antes.
 - El identificador del evento (`UID`) sale del título y de la fecha original, así que importar el mismo evento otra vez lo actualiza en vez de duplicarlo.
 - El texto se escapa (comas, punto y coma, barras y saltos de línea) y las líneas se pliegan a 75 octetos, como pide la RFC 5545. El título admite 200 caracteres y la descripción 2000.
+
+## Feriado proporcional y finiquito (experimentales)
+
+`calcular_feriado_proporcional` y `calcular_finiquito` siguen las reglas de [docs/finiquito.md](finiquito.md), con la fuente de cada una. Responden `experimental: true` y siguen así hasta que un contador o abogado laboral las revise. Usan `POST`; el servidor no registra los montos.
+
+```
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"fecha_termino": "2026-12-01", "meses": 3, "dias": 0, "remuneracion_diaria": 30000}' \
+  "http://127.0.0.1:8080/v1/feriado-proporcional/calcular"
+```
+
+- Feriado proporcional: devuelve `dias_habiles`, `dias_inhabiles`, `dias_a_indemnizar` (con dos decimales) y `monto`, que se calcula con los días exactos y se redondea una sola vez al peso.
+- Finiquito: solo término por necesidades de la empresa. Exige `fecha_inicio`, `fecha_termino`, `fecha_pago`, `base_indemnizatoria`, `aviso_30_dias`, `causal`, `tipo_contrato`, `trabajadora_casa_particular` e `indemnizacion_pactada`; `feriado` y `remuneraciones_pendientes` son opcionales. Devuelve cada componente por separado (`indemnizacion_anios_servicio`, `indemnizacion_aviso_previo`, `feriado`, `remuneraciones_pendientes`) y el `total`, la UF usada y el `desglose`.
+- La UF es la del último día del mes anterior a `fecha_pago`, que sale del Banco Central. Si no está disponible responde `FUENTE_NO_DISPONIBLE`.
+- Rechaza con `PARAMETRO_INVALIDO` las otras causales, los contratos anteriores al 14-08-1981, las trabajadoras de casa particular, la obra o faena y los topes pactados; sin feriados cargados para las fechas responde `FECHA_FUERA_DE_RANGO`.
 
 ## Errores
 

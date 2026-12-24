@@ -1,6 +1,6 @@
 # Servidor MCP
 
-Expone catorce herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra`, `reajustar_por_ipc`, `calcular_gratificacion` y `crear_recordatorio`.
+Expone dieciséis herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra`, `reajustar_por_ipc`, `calcular_gratificacion`, `crear_recordatorio`, `calcular_feriado_proporcional` y `calcular_finiquito`.
 
 Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`, `IPC_NO_PUBLICADO`.
 

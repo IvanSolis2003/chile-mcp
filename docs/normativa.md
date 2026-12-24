@@ -1,6 +1,6 @@
 # Normativa
 
-Los topes, tasas y jornadas que usan las calculadoras viven en `data/normativa/`, un archivo por tema: `honorarios`, `jornada`, `ingreso_minimo` e `indemnizaciones`. Se incluyen en el binario al compilar y ningún valor está escrito en el código.
+Los topes, tasas y jornadas que usan las calculadoras viven en `data/normativa/`, un archivo por tema: `honorarios`, `jornada`, `ingreso_minimo`, `indemnizaciones` y `feriado`. Se incluyen en el binario al compilar y ningún valor está escrito en el código.
 
 ## Formato
 

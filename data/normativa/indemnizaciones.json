@@ -11,6 +11,61 @@
       "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60604.html",
       "verificado_el": "2026-12-24",
       "nota": "Se mide con la UF del último día del mes anterior al pago y rige también para la indemnización sustitutiva del aviso previo. La página no indica desde cuándo rige el tope."
+    },
+    {
+      "clave": "dias_por_anio_de_servicio",
+      "valor": "30",
+      "unidad": "dias",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 163",
+      "fuente_url": "https://www.dt.gob.cl/legislacion/1624/w3-article-109587.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Treinta días de la última remuneración mensual devengada por cada año de servicio y fracción superior a seis meses (ORD. 2818). No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "fraccion_minima_meses",
+      "valor": "6",
+      "unidad": "meses",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 163",
+      "fuente_url": "https://www.dt.gob.cl/portal/1628/w3-article-60590.html",
+      "verificado_el": "2026-12-24",
+      "nota": "La fracción cuenta como un año nuevo solo si es superior a seis meses; seis meses exactos no suman. No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "maximo_dias_indemnizacion",
+      "valor": "330",
+      "unidad": "dias",
+      "vigente_desde": "1981-08-14",
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 163",
+      "fuente_url": "https://www.dt.gob.cl/legislacion/1624/w3-article-109587.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Once años, para trabajadores contratados desde el 14-08-1981. La fecha es la de contratación y no la del cálculo: se consulta con la fecha de inicio del contrato. Un proyecto de ley (Boletín 17.394-13) propone eliminar el tope y no se pudo verificar su estado."
+    },
+    {
+      "clave": "aviso_previo_dias",
+      "valor": "30",
+      "unidad": "dias",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 161",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60604.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Indemnización sustitutiva equivalente a 30 días de remuneración si no hubo aviso con a lo menos 30 días de anticipación. No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "dias_por_mes",
+      "valor": "30",
+      "unidad": "dias",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 163",
+      "fuente_url": "https://www.dt.gob.cl/legislacion/1624/w3-article-109587.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Convención del cálculo: 30 días de remuneración equivalen a una remuneración mensual."
     }
   ]
 }

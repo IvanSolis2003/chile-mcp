@@ -2,6 +2,7 @@ use rust_decimal::{Decimal, RoundingStrategy};
 use thiserror::Error;
 
 use crate::desglose::Paso;
+use crate::feriados::ErrorFeriado;
 use crate::indicadores::ErrorIndicador;
 use crate::normativa::ErrorNormativa;
 
@@ -20,6 +21,8 @@ pub enum ErrorCalculo {
     Normativa(#[from] ErrorNormativa),
     #[error(transparent)]
     Fuente(#[from] ErrorIndicador),
+    #[error(transparent)]
+    Feriado(#[from] ErrorFeriado),
 }
 
 impl ErrorCalculo {
@@ -29,6 +32,7 @@ impl ErrorCalculo {
             Self::IpcNoPublicado { .. } => "IPC_NO_PUBLICADO",
             Self::Normativa(error) => error.codigo(),
             Self::Fuente(error) => error.codigo(),
+            Self::Feriado(error) => error.codigo(),
         }
     }
 }

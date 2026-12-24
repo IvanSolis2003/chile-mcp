@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chile_core::consultas::{Consultas, Fallo};
+use chile_core::consultas::{Consultas, DatosFeriadoTexto, Fallo, SolicitudFiniquito};
 use chile_core::indicadores::FuenteIndicadores;
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -145,6 +145,66 @@ struct ParametrosRecordatorio {
     ajuste: String,
     /// Texto opcional del evento, hasta 2000 caracteres.
     descripcion: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosDatosFeriado {
+    /// Meses completos trabajados desde el último período de feriado, de 0 a 11.
+    meses: i64,
+    /// Días sueltos además de los meses, de 0 a 29.
+    dias: i64,
+    /// Días hábiles de feriado anual, incluido el progresivo; 15 por defecto.
+    dias_feriado_anual: Option<Monto>,
+    /// Días hábiles de feriado ya devengados y no tomados; 0 por defecto.
+    feriado_pendiente: Option<Monto>,
+    /// Remuneración íntegra de un día, ya calculada, en pesos.
+    remuneracion_diaria: Monto,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosFeriadoProporcional {
+    /// Último día del contrato en formato AAAA-MM-DD; el cómputo parte al día siguiente.
+    fecha_termino: String,
+    #[serde(flatten)]
+    datos: ParametrosDatosFeriado,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosFiniquito {
+    /// Fecha de inicio del contrato, AAAA-MM-DD; no puede ser anterior al 14-08-1981.
+    fecha_inicio: String,
+    /// Fecha de término del contrato, AAAA-MM-DD.
+    fecha_termino: String,
+    /// Fecha de pago del finiquito, AAAA-MM-DD; define la UF del tope de 90 UF.
+    fecha_pago: String,
+    /// Última remuneración mensual devengada, ya calculada, en pesos enteros.
+    base_indemnizatoria: Monto,
+    /// true si se avisó el término con a lo menos 30 días de anticipación.
+    aviso_30_dias: bool,
+    /// Causal de término; solo se acepta necesidades_de_la_empresa.
+    causal: String,
+    /// Tipo de contrato; solo se acepta indefinido.
+    tipo_contrato: String,
+    /// true si es trabajadora de casa particular (no está soportado).
+    trabajadora_casa_particular: bool,
+    /// true si la indemnización o su tope están pactados en el contrato (no está soportado).
+    indemnizacion_pactada: bool,
+    /// Datos del feriado a pagar; si se omite, no se calcula feriado.
+    feriado: Option<ParametrosDatosFeriado>,
+    /// Remuneraciones pendientes de pago en pesos enteros; 0 por defecto.
+    remuneraciones_pendientes: Option<Monto>,
+}
+
+fn datos_de_feriado(parametros: ParametrosDatosFeriado) -> DatosFeriadoTexto {
+    DatosFeriadoTexto {
+        meses: parametros.meses,
+        dias: parametros.dias,
+        dias_feriado_anual: parametros
+            .dias_feriado_anual
+            .map(|monto| monto.como_texto()),
+        feriado_pendiente: parametros.feriado_pendiente.map(|monto| monto.como_texto()),
+        remuneracion_diaria: parametros.remuneracion_diaria.como_texto(),
+    }
 }
 
 impl Monto {
@@ -381,6 +441,48 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
                 parametros.anio,
             ),
         )
+    }
+
+    #[tool(
+        name = "calcular_feriado_proporcional",
+        description = "EXPERIMENTAL. Calcula el feriado proporcional que se paga al término de un contrato en Chile con el método de la Dirección del Trabajo: días hábiles de feriado por mes (feriado anual ÷ 12) y por día suelto (÷ 30), contados desde el día siguiente al término sumando sábados, domingos y festivos; el sábado es siempre inhábil y una fracción de día pasa al siguiente día hábil. Multiplica los días por la remuneración diaria que se informa. Incluye el desglose; estimación pendiente de revisión profesional, no es asesoría laboral.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_feriado_proporcional(
+        &self,
+        Parameters(parametros): Parameters<ParametrosFeriadoProporcional>,
+    ) -> CallToolResult {
+        responder(self.consultas.calcular_feriado_proporcional(
+            &parametros.fecha_termino,
+            &datos_de_feriado(parametros.datos),
+        ))
+    }
+
+    #[tool(
+        name = "calcular_finiquito",
+        description = "EXPERIMENTAL. Estima el finiquito por término de contrato por necesidades de la empresa (artículo 161) en Chile: indemnización por años de servicio (30 días de remuneración por año y fracción superior a seis meses, máximo 330 días), indemnización sustitutiva del aviso previo si no hubo aviso con 30 días, feriado proporcional y remuneraciones pendientes, con la base limitada a 90 UF del último día del mes anterior al pago. Muestra cada componente por separado. Rechaza otras causales, contratos anteriores al 14-08-1981, trabajadoras de casa particular, obra o faena y topes pactados. No descuenta seguro de cesantía, cotizaciones ni préstamos; estimación pendiente de revisión profesional, no es asesoría laboral.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_finiquito(
+        &self,
+        Parameters(parametros): Parameters<ParametrosFiniquito>,
+    ) -> CallToolResult {
+        let solicitud = SolicitudFiniquito {
+            fecha_inicio: parametros.fecha_inicio,
+            fecha_termino: parametros.fecha_termino,
+            fecha_pago: parametros.fecha_pago,
+            base_indemnizatoria: parametros.base_indemnizatoria.como_texto(),
+            aviso_30_dias: parametros.aviso_30_dias,
+            causal: parametros.causal,
+            tipo_contrato: parametros.tipo_contrato,
+            trabajadora_casa_particular: parametros.trabajadora_casa_particular,
+            indemnizacion_pactada: parametros.indemnizacion_pactada,
+            feriado: parametros.feriado.map(datos_de_feriado),
+            remuneraciones_pendientes: parametros
+                .remuneraciones_pendientes
+                .map(|monto| monto.como_texto()),
+        };
+        responder(self.consultas.calcular_finiquito(&solicitud).await)
     }
 
     #[tool(
