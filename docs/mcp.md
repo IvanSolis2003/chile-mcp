@@ -1,8 +1,10 @@
 # Servidor MCP
 
-Expone nueve herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna` y `listar_comunas`.
+Expone diez herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas` y `calcular_honorarios`.
 
-Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`.
+Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`.
+
+`calcular_honorarios` recibe `monto`, `tipo_monto` (`bruto` o `liquido`) y `fecha_emision`. Los mismos datos y errores salen por REST en `POST /v1/honorarios/calcular` (ver [docs/rest.md](rest.md#calculadoras)).
 
 ## Ejecución
 

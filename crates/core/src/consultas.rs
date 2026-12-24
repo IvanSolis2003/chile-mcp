@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 use crate::feriados::{
     self, Calendario, ConsultaFeriado, DiaHabil, ErrorFeriado, ListaFeriados, SumaDiasHabiles,
 };
+use crate::honorarios::{self, CalculoHonorarios, ErrorHonorarios};
 use crate::indicadores::{
     self, Conversion, ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Unidad, ValorIndicador,
 };
@@ -22,6 +23,7 @@ const LIMITES_RUT: &str = "Solo verifica el dígito verificador (módulo 11). No
 const LIMITES_INDICADOR: &str = "Serie publicada por el Banco Central de Chile. La UF, el dólar y el euro son valores diarios; la UTM y el IPC son mensuales. Si la fuente no responde, se entrega el último valor guardado con un aviso.";
 const LIMITES_CONVERSION: &str = "Usa los valores del Banco Central de la fecha pedida, no una cotización de compra o venta. El resultado se redondea a 6 decimales.";
 const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
+const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -79,6 +81,16 @@ impl From<ErrorIndicador> for Fallo {
 
 impl From<ErrorFeriado> for Fallo {
     fn from(error: ErrorFeriado) -> Self {
+        Self {
+            codigo: error.codigo(),
+            mensaje: error.to_string(),
+            check_id: nuevo_check_id(),
+        }
+    }
+}
+
+impl From<ErrorHonorarios> for Fallo {
+    fn from(error: ErrorHonorarios) -> Self {
         Self {
             codigo: error.codigo(),
             mensaje: error.to_string(),
@@ -281,6 +293,26 @@ impl<F: FuenteIndicadores> Consultas<F> {
             )?)
         });
         self.registrar("sumar_dias_habiles", LIMITES_FERIADOS, resultado)
+    }
+
+    pub fn calcular_honorarios(
+        &self,
+        monto: &str,
+        tipo_monto: &str,
+        fecha_emision: &str,
+    ) -> Result<Respuesta<CalculoHonorarios>, Fallo> {
+        let resultado = (|| {
+            let monto = leer_monto(monto)?;
+            let tipo_monto = tipo_monto.parse()?;
+            let fecha_emision = leer_fecha(fecha_emision)?;
+            Ok(honorarios::calcular_honorarios(
+                monto,
+                tipo_monto,
+                fecha_emision,
+                Utc::now(),
+            )?)
+        })();
+        self.registrar("calcular_honorarios", LIMITES_HONORARIOS, resultado)
     }
 
     pub fn buscar_comuna(&self, texto: &str) -> Result<Respuesta<BusquedaComunas>, Fallo> {

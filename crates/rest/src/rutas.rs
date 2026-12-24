@@ -1,20 +1,21 @@
 use std::sync::Arc;
 
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use chile_core::consultas::{Consultas, Fallo, Respuesta};
 use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
+use chile_core::honorarios::CalculoHonorarios;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
 use chile_core::rut::ValidacionRut;
 use chile_core::territorio::{BusquedaComunas, ListaComunas};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::documentacion::documento_openapi;
 
@@ -89,10 +90,37 @@ pub struct ParametrosRegion {
     region: String,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(untagged)]
+enum Monto {
+    #[schema(value_type = f64)]
+    Numero(serde_json::Number),
+    Texto(String),
+}
+
+impl Monto {
+    fn como_texto(&self) -> String {
+        match self {
+            Self::Numero(numero) => numero.to_string(),
+            Self::Texto(texto) => texto.clone(),
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoHonorarios {
+    /// Monto en pesos enteros, como número o texto.
+    monto: Monto,
+    /// bruto (lo que se cobra) o liquido (lo que se quiere recibir).
+    tipo_monto: String,
+    /// Fecha de emisión de la boleta en formato AAAA-MM-DD; define la tasa de retención.
+    fecha_emision: String,
+}
+
 fn rechazo(fallo: Fallo) -> Response {
     let estado = match fallo.codigo {
         "RUT_INVALIDO" | "PARAMETRO_INVALIDO" => StatusCode::BAD_REQUEST,
-        "FECHA_FUERA_DE_RANGO" => StatusCode::NOT_FOUND,
+        "FECHA_FUERA_DE_RANGO" | "PARAMETRO_NO_VIGENTE" => StatusCode::NOT_FOUND,
         "FUENTE_NO_DISPONIBLE" => StatusCode::SERVICE_UNAVAILABLE,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     };
@@ -269,6 +297,32 @@ pub async fn sumar_dias_habiles<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/honorarios/calcular",
+    request_body = CuerpoHonorarios,
+    responses(
+        (status = 200, body = Respuesta<CalculoHonorarios>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "PARAMETRO_NO_VIGENTE: no hay tasa para la fecha")
+    )
+)]
+pub async fn calcular_honorarios<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoHonorarios>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(consultas.calcular_honorarios(
+            &c.monto.como_texto(),
+            &c.tipo_monto,
+            &c.fecha_emision,
+        )),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con monto, tipo_monto y fecha_emision",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -332,6 +386,7 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
         .route("/v1/feriados/{anio}", get(listar_feriados::<F>))
         .route("/v1/dias-habiles/consultar", get(es_dia_habil::<F>))
         .route("/v1/dias-habiles/sumar", get(sumar_dias_habiles::<F>))
+        .route("/v1/honorarios/calcular", post(calcular_honorarios::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))
