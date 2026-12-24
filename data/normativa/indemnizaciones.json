@@ -1,0 +1,16 @@
+{
+  "tema": "indemnizaciones",
+  "parametros": [
+    {
+      "clave": "tope_base_uf",
+      "valor": "90",
+      "unidad": "uf",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 172",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60604.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Se mide con la UF del último día del mes anterior al pago y rige también para la indemnización sustitutiva del aviso previo. La página no indica desde cuándo rige el tope."
+    }
+  ]
+}

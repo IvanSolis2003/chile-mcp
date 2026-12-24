@@ -1,0 +1,47 @@
+{
+  "tema": "honorarios",
+  "parametros": [
+    {
+      "clave": "retencion",
+      "valor": "0.145",
+      "unidad": "fraccion",
+      "vigente_desde": "2025-01-01",
+      "vigente_hasta": "2025-12-31",
+      "norma": "Ley 21.133",
+      "fuente_url": "https://www.sii.cl/noticias/2025/261225noti01smn.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "La noticia del SII del 26-12-2025 la entrega como base de la comparación: «subirá de 14,5% a 15,25%»."
+    },
+    {
+      "clave": "retencion",
+      "valor": "0.1525",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": "2026-12-31",
+      "norma": "Ley 21.133",
+      "fuente_url": "https://www.sii.cl/destacados/boletas_honorarios/index.html",
+      "verificado_el": "2026-12-24"
+    },
+    {
+      "clave": "retencion",
+      "valor": "0.16",
+      "unidad": "fraccion",
+      "vigente_desde": "2027-01-01",
+      "vigente_hasta": "2027-12-31",
+      "norma": "Ley 21.133",
+      "fuente_url": "https://www.sii.cl/destacados/boletas_honorarios/index.html",
+      "verificado_el": "2026-12-24"
+    },
+    {
+      "clave": "retencion",
+      "valor": "0.17",
+      "unidad": "fraccion",
+      "vigente_desde": "2028-01-01",
+      "vigente_hasta": null,
+      "norma": "Ley 21.133",
+      "fuente_url": "https://www.sii.cl/destacados/boletas_honorarios/index.html",
+      "verificado_el": "2026-12-24",
+      "nota": "El SII la presenta como la meta final de 2028 y no indica si cambia después; se mantiene mientras no exista otra norma."
+    }
+  ]
+}
