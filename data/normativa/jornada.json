@@ -1,0 +1,38 @@
+{
+  "tema": "jornada",
+  "parametros": [
+    {
+      "clave": "horas_semanales",
+      "valor": "44",
+      "unidad": "horas",
+      "vigente_desde": "2024-04-26",
+      "vigente_hasta": "2026-04-25",
+      "norma": "Ley 21.561, artículo primero transitorio",
+      "fuente_url": "https://www.dt.gob.cl/portal/1628/w3-article-125909.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Fechas del cronograma de la Dirección del Trabajo («1er año: 44 horas al 26 de abril de 2024»). No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "horas_semanales",
+      "valor": "42",
+      "unidad": "horas",
+      "vigente_desde": "2026-04-26",
+      "vigente_hasta": "2028-04-25",
+      "norma": "Ley 21.561, artículo primero transitorio",
+      "fuente_url": "https://www.dt.gob.cl/portal/1628/w3-article-125909.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Fechas del cronograma de la Dirección del Trabajo («3er año: 42 horas al 26 de abril de 2026»). No se pudo leer el texto de la ley en la BCN."
+    },
+    {
+      "clave": "horas_semanales",
+      "valor": "40",
+      "unidad": "horas",
+      "vigente_desde": "2028-04-26",
+      "vigente_hasta": null,
+      "norma": "Ley 21.561, artículo primero transitorio",
+      "fuente_url": "https://www.dt.gob.cl/portal/1628/w3-article-125909.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Fechas del cronograma de la Dirección del Trabajo («5to año: 40 horas al 26 de abril de 2028»). No se pudo leer el texto de la ley en la BCN."
+    }
+  ]
+}
