@@ -10,6 +10,8 @@ fuentes=(
   "Indicadores|https://mindicador.cl/api"
   "Feriados|https://apis.digital.gob.cl/fl/feriados/2026"
   "Territorio|https://apis.digital.gob.cl/dpa/regiones"
+  "Farmacias de turno|https://midas.minsal.cl/farmacia_v2/WS/getLocalesTurnos.php"
+  "Farmacias, todos los locales|https://midas.minsal.cl/farmacia_v2/WS/getLocales.php"
 )
 
 {
