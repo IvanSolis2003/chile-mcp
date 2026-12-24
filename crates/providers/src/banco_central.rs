@@ -67,6 +67,7 @@ fn codigo_de_serie(indicador: Indicador) -> &'static str {
         Indicador::Dolar => "F073.TCO.PRE.Z.D",
         Indicador::Euro => "F072.CLP.EUR.N.O.D",
         Indicador::Ipc => "F074.IPC.VAR.Z.EP23.C.M",
+        Indicador::IpcIndice => "F074.IPC.IND.Z.EP23.C.M",
     }
 }
 

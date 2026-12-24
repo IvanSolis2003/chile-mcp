@@ -17,6 +17,8 @@ pub enum Indicador {
     Dolar,
     Euro,
     Ipc,
+    #[serde(rename = "ipc_indice")]
+    IpcIndice,
 }
 
 impl Indicador {
@@ -27,6 +29,7 @@ impl Indicador {
             Self::Dolar => "dolar",
             Self::Euro => "euro",
             Self::Ipc => "ipc",
+            Self::IpcIndice => "ipc_indice",
         }
     }
 
@@ -34,11 +37,12 @@ impl Indicador {
         match self {
             Self::Uf | Self::Utm | Self::Dolar | Self::Euro => "CLP",
             Self::Ipc => "porcentaje_mensual",
+            Self::IpcIndice => "indice_base_2023",
         }
     }
 
     pub fn es_mensual(self) -> bool {
-        matches!(self, Self::Utm | Self::Ipc)
+        matches!(self, Self::Utm | Self::Ipc | Self::IpcIndice)
     }
 
     pub fn admite_fecha_futura(self) -> bool {
@@ -47,7 +51,7 @@ impl Indicador {
 
     pub fn desde(self, fecha: NaiveDate) -> NaiveDate {
         let dias_atras = match self {
-            Self::Uf => 0,
+            Self::Uf | Self::IpcIndice => 0,
             Self::Utm => u64::from(fecha.day0()),
             Self::Dolar | Self::Euro => 10,
             Self::Ipc => 100,
@@ -300,6 +304,7 @@ mod pruebas {
                 Indicador::Dolar => Decimal::new(900, 0),
                 Indicador::Euro => Decimal::new(1_000, 0),
                 Indicador::Ipc => Decimal::new(3, 1),
+                Indicador::IpcIndice => Decimal::new(11_477, 2),
             };
             Ok(Lectura {
                 observacion: Observacion {
@@ -413,6 +418,8 @@ mod pruebas {
         assert!(!Indicador::Dolar.vale_para(pedida, dia(2026, 12, 1)));
         assert!(!Indicador::Dolar.vale_para(pedida, dia(2026, 12, 14)));
         assert!(Indicador::Ipc.vale_para(pedida, dia(2026, 10, 1)));
+        assert!(Indicador::IpcIndice.vale_para(dia(2026, 11, 1), dia(2026, 11, 1)));
+        assert!(!Indicador::IpcIndice.vale_para(dia(2026, 11, 1), dia(2026, 10, 1)));
     }
 
     #[test]

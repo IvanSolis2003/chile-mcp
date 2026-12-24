@@ -3,8 +3,10 @@ use rust_decimal::Decimal;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::calculo::{ErrorCalculo, a_pesos, demasiado_grande, exigir_pesos_enteros, paso};
-use crate::desglose::{Desglose, ParametroUsado, Paso};
+use crate::calculo::{
+    ErrorCalculo, a_pesos, demasiado_grande, exigir_pesos_enteros, paso, paso_en,
+};
+use crate::desglose::{Desglose, ParametroUsado};
 use crate::normativa::{Tema, parametro_vigente};
 
 const DIAS_DEL_SUELDO: Decimal = Decimal::from_parts(30, 0, 0, false, 0);
@@ -23,15 +25,6 @@ pub struct CalculoHoraExtra {
     pub desglose: Desglose,
     pub fuente: String,
     pub consultado_en: DateTime<Utc>,
-}
-
-fn paso_en_horas(concepto: &str, formula: &str, valor: Decimal) -> Paso {
-    Paso {
-        concepto: concepto.to_string(),
-        formula: formula.to_string(),
-        valor,
-        unidad: "horas".to_string(),
-    }
 }
 
 pub fn calcular_hora_extra(
@@ -88,10 +81,11 @@ pub fn calcular_hora_extra(
 
     let pasos = vec![
         paso("Sueldo mensual", "monto informado", sueldo),
-        paso_en_horas(
+        paso_en(
             "Jornada semanal",
             "jornada informada (máxima vigente)",
             jornada_semanal,
+            "horas",
         ),
         paso(
             "Valor de la hora ordinaria",
@@ -103,7 +97,7 @@ pub fn calcular_hora_extra(
             "hora ordinaria × (1 + recargo)",
             hora_extra.round_dp(2),
         ),
-        paso_en_horas("Horas extra", "horas informadas", horas_extra),
+        paso_en("Horas extra", "horas informadas", horas_extra, "horas"),
         paso(
             "Total",
             "hora extra × horas extra, al peso más cercano",

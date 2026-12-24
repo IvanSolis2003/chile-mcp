@@ -7,5 +7,6 @@ pub mod hora_extra;
 pub mod indicadores;
 pub mod metricas;
 pub mod normativa;
+pub mod reajuste;
 pub mod rut;
 pub mod territorio;

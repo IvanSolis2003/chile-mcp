@@ -17,6 +17,7 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `GET /v1/comunas` | `region` |
 | `POST /v1/honorarios/calcular` | cuerpo JSON: `monto`, `tipo_monto` (`bruto` o `liquido`), `fecha_emision` |
 | `POST /v1/horas-extra/calcular` | cuerpo JSON: `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha`, `recargo` opcional |
+| `POST /v1/ipc/reajustar` | cuerpo JSON: `monto`, `mes_inicial`, `mes_final` (`AAAA-MM`) |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -52,6 +53,8 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 
 `calcular_hora_extra` devuelve `valor_hora_ordinaria`, `valor_hora_extra`, `total` y el `desglose`. Usa el método de la Dirección del Trabajo: sueldo ÷ 30 × 28 ÷ (4 × jornada semanal), con recargo mínimo de 50 % (`recargo` va como fracción, `0.5`). Solo acepta la jornada máxima vigente en la `fecha` (42 horas desde el 26-04-2026), porque la Dirección del Trabajo solo publica el cálculo para esa jornada. Los resultados se redondean al peso, pero el total se calcula con el valor exacto de la hora: 10 horas con sueldo de $800.000 dan $66.667, no $66.670.
 
+`reajustar_por_ipc` devuelve `monto_reajustado`, `diferencia`, `variacion_porcentual`, `indice_inicial`, `indice_final` y el `desglose`. Usa el índice general del IPC (base anual 2023 = 100, serie empalmada `F074.IPC.IND.Z.EP23.C.M` del Banco Central, publicada por el INE), no la suma de las variaciones mensuales. La variación se redondea a un decimal, como la publica el INE, y con ese valor se reajusta el monto. Los índices se guardan 24 horas en memoria y quedan respaldados en SQLite: si el Banco Central no responde se entrega el último valor guardado con un `aviso`. Si el mes final aún no se publica, responde `IPC_NO_PUBLICADO` e indica el último mes disponible. Como el IPC de un mes sale a comienzos del mes siguiente, hoy el último disponible es noviembre de 2026.
+
 ## Errores
 
 El cuerpo es `{"codigo", "mensaje"}`.
@@ -60,7 +63,7 @@ El cuerpo es `{"codigo", "mensaje"}`.
 | --- | --- |
 | `PARAMETRO_INVALIDO`, `RUT_INVALIDO` | 400 |
 | `NO_AUTORIZADO` | 401 |
-| `FECHA_FUERA_DE_RANGO`, `PARAMETRO_NO_VIGENTE` | 404 |
+| `FECHA_FUERA_DE_RANGO`, `PARAMETRO_NO_VIGENTE`, `IPC_NO_PUBLICADO` | 404 |
 | `LIMITE_EXCEDIDO` | 429 |
 | `DATOS_INVALIDOS` | 500 |
 | `FUENTE_NO_DISPONIBLE` | 503 |

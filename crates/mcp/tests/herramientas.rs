@@ -3,7 +3,7 @@ use std::sync::Arc;
 use chile_core::consultas::Consultas;
 use chile_core::indicadores::{ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Observacion};
 use chile_mcp::ServidorChile;
-use chrono::{DateTime, NaiveDate};
+use chrono::{DateTime, Datelike, NaiveDate};
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
@@ -32,6 +32,7 @@ impl FuenteIndicadores for FuenteFija {
             Indicador::Dolar => Decimal::new(900, 0),
             Indicador::Euro => Decimal::new(1_000, 0),
             Indicador::Ipc => Decimal::new(3, 1),
+            Indicador::IpcIndice => return indice_ipc(fecha.unwrap_or(hoy)),
         };
 
         Ok(Lectura {
@@ -45,6 +46,32 @@ impl FuenteIndicadores for FuenteFija {
             aviso: None,
         })
     }
+}
+
+fn indice_ipc(mes: NaiveDate) -> Result<Lectura, ErrorIndicador> {
+    let valor = match (mes.year(), mes.month()) {
+        (2025, 7) => "108.62",
+        (2025, 11) => "109.47",
+        (2026, 7) => "112.45",
+        (2026, 11) => "114.77",
+        _ => {
+            return Err(ErrorIndicador::FechaFueraDeRango {
+                indicador: Indicador::IpcIndice.codigo(),
+                fecha: mes,
+            });
+        }
+    };
+
+    Ok(Lectura {
+        observacion: Observacion {
+            fecha: mes,
+            valor: valor.parse().unwrap(),
+        },
+        fuente: "fija".to_string(),
+        dato_en: DateTime::UNIX_EPOCH,
+        dato_en_cache: false,
+        aviso: None,
+    })
 }
 
 async fn cliente(disponible: bool) -> RunningService<RoleClient, ()> {
@@ -109,7 +136,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_once_herramientas_con_descripcion() {
+async fn publica_las_doce_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -127,6 +154,7 @@ async fn publica_las_once_herramientas_con_descripcion() {
             "listar_comunas",
             "listar_feriados",
             "obtener_indicador",
+            "reajustar_por_ipc",
             "sumar_dias_habiles",
             "validar_rut",
         ]
@@ -514,4 +542,84 @@ async fn calcular_hora_extra_con_errores() {
         let resultado = llamar(&cliente, "calcular_hora_extra", argumentos).await;
         assert_error(&resultado, "PARAMETRO_INVALIDO");
     }
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_entre_dos_meses() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "reajustar_por_ipc",
+        json!({"monto": 500000, "mes_inicial": "2025-07", "mes_final": "2026-07"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["variacion_porcentual"], "3.5");
+    assert_eq!(datos["monto_reajustado"], "517500");
+    assert_eq!(datos["diferencia"], "17500");
+    assert_eq!(datos["indice_inicial"], "108.62");
+    assert_eq!(datos["indice_final"], "112.45");
+    assert_eq!(datos["desglose"]["pasos"].as_array().unwrap().len(), 6);
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_con_el_mismo_mes_da_variacion_cero() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "reajustar_por_ipc",
+        json!({"monto": "500000", "mes_inicial": "2026-07", "mes_final": "2026-07"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["variacion_porcentual"], "0");
+    assert_eq!(datos["monto_reajustado"], "500000");
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_con_mes_sin_publicar_informa_el_ultimo() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "reajustar_por_ipc",
+        json!({"monto": 500000, "mes_inicial": "2026-07", "mes_final": "2026-12"}),
+    )
+    .await;
+    let error = assert_error(&resultado, "IPC_NO_PUBLICADO");
+    assert!(error["mensaje"].as_str().unwrap().contains("2026-11"));
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_con_errores() {
+    let cliente = cliente(true).await;
+    for argumentos in [
+        json!({"monto": 500000, "mes_inicial": "2026-07", "mes_final": "2025-07"}),
+        json!({"monto": 0, "mes_inicial": "2025-07", "mes_final": "2026-07"}),
+        json!({"monto": 500000, "mes_inicial": "2025-13", "mes_final": "2026-07"}),
+        json!({"monto": 500000, "mes_inicial": "07-2025", "mes_final": "2026-07"}),
+    ] {
+        let resultado = llamar(&cliente, "reajustar_por_ipc", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
+    let sin_dato = llamar(
+        &cliente,
+        "reajustar_por_ipc",
+        json!({"monto": 500000, "mes_inicial": "1990-01", "mes_final": "2026-07"}),
+    )
+    .await;
+    assert_error(&sin_dato, "FECHA_FUERA_DE_RANGO");
+}
+
+#[tokio::test]
+async fn reajustar_por_ipc_sin_fuente_no_inventa_el_indice() {
+    let cliente = cliente(false).await;
+    let resultado = llamar(
+        &cliente,
+        "reajustar_por_ipc",
+        json!({"monto": 500000, "mes_inicial": "2025-07", "mes_final": "2026-07"}),
+    )
+    .await;
+    assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
 }
