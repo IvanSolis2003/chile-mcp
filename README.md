@@ -1,6 +1,6 @@
 # chile-mcp
 
-Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles y comunas) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
+Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles, comunas, retención de honorarios, horas extra, reajuste por IPC, gratificación, feriado proporcional, finiquito y recordatorios de calendario) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
 
 Cada respuesta indica su **fuente**, cuándo se consultó, un identificador de consulta (`check_id`) y las limitaciones de esa fuente.
 
@@ -25,8 +25,17 @@ Cada respuesta indica su **fuente**, cuándo se consultó, un identificador de c
 | `sumar_dias_habiles` | `GET /v1/dias-habiles/sumar` | Suma o resta días hábiles |
 | `buscar_comuna` | `GET /v1/comunas/buscar` | Busca una comuna tolerando tildes y un error de escritura |
 | `listar_comunas` | `GET /v1/comunas` | Comunas de una región |
+| `calcular_honorarios` | `POST /v1/honorarios/calcular` | Retención de una boleta de honorarios, de bruto a líquido o al revés |
+| `calcular_hora_extra` | `POST /v1/horas-extra/calcular` | Valor de la hora extra y total a pagar con el método de la Dirección del Trabajo |
+| `reajustar_por_ipc` | `POST /v1/ipc/reajustar` | Reajusta un monto por la variación del IPC entre dos meses |
+| `calcular_gratificacion` | `POST /v1/gratificacion/calcular` | Gratificación legal del artículo 50, anual oficial o mensual de referencia |
+| `crear_recordatorio` | `POST /v1/recordatorios/crear` | Evento de calendario (.ics) para un vencimiento, con ajuste al día hábil |
+| `calcular_feriado_proporcional` | `POST /v1/feriado-proporcional/calcular` | **Experimental.** Feriado proporcional al término del contrato |
+| `calcular_finiquito` | `POST /v1/finiquito/calcular` | **Experimental.** Finiquito por necesidades de la empresa |
 
 Los cálculos de feriados y días hábiles son orientativos: no consideran feriados regionales ni comunales y no son asesoría legal.
+
+Las calculadoras reciben montos de personas, por eso usan `POST` con un cuerpo JSON y el servidor no los registra. Cada una entrega el desglose paso a paso, la norma y la fuente de cada parámetro (en `data/normativa/`) y sus limitaciones. `calcular_feriado_proporcional` y `calcular_finiquito` son **experimentales** hasta que las revise un contador o abogado laboral ([reglas y fuentes](docs/finiquito.md)). El núcleo también se compila a WebAssembly para usarlo en una página web ([detalle](docs/wasm.md)).
 
 ## Instalar
 
@@ -35,10 +44,10 @@ Los indicadores usan la [API del Banco Central de Chile](https://si3.bcentral.cl
 ### Con Docker
 
 ```bash
-docker build -t chile-mcp:0.2.0 .
+docker build -t chile-mcp:0.3.0 .
 export CHILE_MCP_TOKEN="$(openssl rand -hex 32)"
 export BDE_TOKEN="<token del Banco Central>"
-docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.2.0
+docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.3.0
 ```
 
 Para dejarlo junto a n8n en la misma red de Docker, usa [`compose.yaml`](compose.yaml); los pasos están en [docs/mcp.md](docs/mcp.md#desplegar-con-docker-junto-a-n8n).
@@ -88,7 +97,7 @@ claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Author
   "mcpServers": {
     "chile": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.2.0", "stdio"],
+      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.3.0", "stdio"],
       "env": { "BDE_TOKEN": "<token del Banco Central>" }
     }
   }
@@ -101,6 +110,7 @@ claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Author
 - **El RUT no queda completo en los registros.**
 - **Todo lo que expone datos pide token**, con un límite de solicitudes por minuto. Solo `/health` y `/openapi.json` son abiertos.
 - **Datos propios cuando no hay una API confiable**: los feriados y el territorio están en `data/`, con su fuente en [docs/fuentes.md](docs/fuentes.md).
+- **Ninguna tasa, tope ni jornada está escrita en el código**: salen de `data/normativa/` con su norma y fecha de verificación, y si no hay un valor vigente para la fecha se responde `PARAMETRO_NO_VIGENTE` en vez de estimar. Qué revisar y cuándo está en [docs/mantencion.md](docs/mantencion.md).
 - **Sin `unwrap()` ni `expect()`** en el código de producción, y versiones de dependencias fijas.
 
 ## Rendimiento
@@ -116,7 +126,7 @@ crates/mcp         herramientas MCP
 crates/rest        API REST y OpenAPI
 crates/server      binario: arranque, token y límite de solicitudes
 crates/wasm        núcleo compilado a WebAssembly para la web ([detalle](docs/wasm.md))
-data/              feriados y territorio
+data/              feriados, territorio y normativa laboral y tributaria
 pruebas/           batería de casos compartida por REST, MCP y WebAssembly
 docs/              API, MCP, fuentes y mediciones
 examples/          flujo de ejemplo para n8n
