@@ -681,3 +681,71 @@ fn el_documento_openapi_describe_todas_las_rutas() {
     let esquemas = documento["components"]["schemas"].to_string();
     assert!(esquemas.contains("check_id") && esquemas.contains("limitaciones"));
 }
+
+#[tokio::test]
+async fn crear_recordatorio_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/recordatorios/crear",
+        r#"{"titulo": "Pagar IVA", "fecha": "2026-12-25", "dias_aviso": 3, "ajuste": "habil_siguiente"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["fecha_original"], "2026-12-25");
+    assert_eq!(cuerpo["fecha_final"], "2026-12-28");
+    assert_eq!(cuerpo["motivo_del_ajuste"], "feriado");
+    assert_eq!(cuerpo["fecha_aviso"], "2026-12-25");
+    assert!(
+        cuerpo["contenido_ics"]
+            .as_str()
+            .is_some_and(|ics| ics.contains("DTSTART;VALUE=DATE:20261228\r\n"))
+    );
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+}
+
+#[tokio::test]
+async fn crear_recordatorio_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"titulo": "Secreto", "fecha": "2026-12-25", "dias_aviso": 31, "ajuste": "ninguno"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"titulo": "Secreto", "fecha": "2026-12-25", "dias_aviso": 1, "ajuste": "mañana"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"titulo": "Secreto", "fecha": "2030-05-15", "dias_aviso": 1, "ajuste": "habil_anterior"}"#,
+            StatusCode::NOT_FOUND,
+            "FECHA_FUERA_DE_RANGO",
+        ),
+        (
+            r#"{"titulo": "Secreto"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/recordatorios/crear", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+        assert!(
+            respuesta["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("chk_"))
+        );
+        assert!(!respuesta["mensaje"].as_str().unwrap().contains("Secreto"));
+    }
+}

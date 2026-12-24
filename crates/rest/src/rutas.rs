@@ -14,6 +14,7 @@ use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
 use chile_core::reajuste::CalculoReajuste;
+use chile_core::recordatorio::Recordatorio;
 use chile_core::rut::ValidacionRut;
 use chile_core::territorio::{BusquedaComunas, ListaComunas};
 use serde::{Deserialize, Serialize};
@@ -154,6 +155,20 @@ pub struct CuerpoGratificacion {
     remuneraciones_anuales: Option<Monto>,
     /// Modalidad anual: año de la gratificación.
     anio: Option<i32>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoRecordatorio {
+    /// Título del evento, hasta 200 caracteres.
+    titulo: String,
+    /// Fecha del vencimiento en formato AAAA-MM-DD.
+    fecha: String,
+    /// Días corridos antes de la fecha en que suena la alarma, de 0 a 30.
+    dias_aviso: i64,
+    /// ninguno, habil_anterior o habil_siguiente.
+    ajuste: String,
+    /// Texto opcional del evento, hasta 2000 caracteres.
+    descripcion: Option<String>,
 }
 
 fn rechazo(fallo: Fallo) -> Response {
@@ -452,6 +467,34 @@ pub async fn calcular_gratificacion<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/recordatorios/crear",
+    request_body = CuerpoRecordatorio,
+    responses(
+        (status = 200, body = Respuesta<Recordatorio>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "FECHA_FUERA_DE_RANGO: no hay feriados del año para ajustar")
+    )
+)]
+pub async fn crear_recordatorio<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoRecordatorio>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(consultas.crear_recordatorio(
+            &c.titulo,
+            &c.fecha,
+            c.dias_aviso,
+            &c.ajuste,
+            c.descripcion.as_deref(),
+        )),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con titulo, fecha, dias_aviso, ajuste y, opcional, descripcion",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -522,6 +565,7 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
             "/v1/gratificacion/calcular",
             post(calcular_gratificacion::<F>),
         )
+        .route("/v1/recordatorios/crear", post(crear_recordatorio::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))

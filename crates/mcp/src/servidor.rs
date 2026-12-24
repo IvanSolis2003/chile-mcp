@@ -133,6 +133,20 @@ struct ParametrosGratificacion {
     anio: Option<i32>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosRecordatorio {
+    /// Título del evento, hasta 200 caracteres.
+    titulo: String,
+    /// Fecha del vencimiento en formato AAAA-MM-DD.
+    fecha: String,
+    /// Días corridos antes de la fecha en que suena la alarma, de 0 a 30.
+    dias_aviso: i64,
+    /// Qué hacer si la fecha no es día hábil: ninguno, habil_anterior o habil_siguiente.
+    ajuste: String,
+    /// Texto opcional del evento, hasta 2000 caracteres.
+    descripcion: Option<String>,
+}
+
 impl Monto {
     fn como_texto(&self) -> String {
         match self {
@@ -367,6 +381,24 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
                 parametros.anio,
             ),
         )
+    }
+
+    #[tool(
+        name = "crear_recordatorio",
+        description = "Genera un evento de calendario de día completo en formato iCalendar (.ics) con una alarma, para un vencimiento. Si la fecha cae en fin de semana o feriado nacional puede moverse al día hábil anterior o siguiente (ajuste). Devuelve fecha_original, fecha_final, motivo_del_ajuste, fecha_aviso y contenido_ics. No guarda ni envía nada: el archivo se importa en el calendario o lo usa un flujo. No considera feriados regionales ni comunales.",
+        annotations(read_only_hint = true)
+    )]
+    async fn crear_recordatorio(
+        &self,
+        Parameters(parametros): Parameters<ParametrosRecordatorio>,
+    ) -> CallToolResult {
+        responder(self.consultas.crear_recordatorio(
+            &parametros.titulo,
+            &parametros.fecha,
+            parametros.dias_aviso,
+            &parametros.ajuste,
+            parametros.descripcion.as_deref(),
+        ))
     }
 
     #[tool(

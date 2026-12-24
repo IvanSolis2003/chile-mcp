@@ -10,5 +10,6 @@ pub mod indicadores;
 pub mod metricas;
 pub mod normativa;
 pub mod reajuste;
+pub mod recordatorio;
 pub mod rut;
 pub mod territorio;

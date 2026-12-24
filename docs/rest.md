@@ -19,6 +19,7 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `POST /v1/horas-extra/calcular` | cuerpo JSON: `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha`, `recargo` opcional |
 | `POST /v1/ipc/reajustar` | cuerpo JSON: `monto`, `mes_inicial`, `mes_final` (`AAAA-MM`) |
 | `POST /v1/gratificacion/calcular` | cuerpo JSON: `remuneraciones_anuales` y `anio`, o `remuneracion_mensual` y `fecha` |
+| `POST /v1/recordatorios/crear` | cuerpo JSON: `titulo`, `fecha`, `dias_aviso`, `ajuste`, `descripcion` opcional |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -62,6 +63,21 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 - **Mensual de referencia** (`remuneracion_mensual` y `fecha`): **no es un valor oficial**. La Dirección del Trabajo no publica una cuota mensual; el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Respuesta con `oficial: false`. Usa el ingreso mínimo vigente en la `fecha` indicada.
 
 La respuesta trae `gratificacion`, `tope`, `tope_aplicado` (`true` si el 25 % superó el tope), el ingreso mínimo usado y el `desglose`. Los resultados se redondean al peso más cercano; algunas publicaciones truncan el tope mensual y pueden diferir en un peso. Sin ingreso mínimo cargado para la fecha (por ejemplo, desde 2027 hasta que exista la cifra oficial) responde `PARAMETRO_NO_VIGENTE`.
+
+## Recordatorios
+
+`crear_recordatorio` genera un evento de calendario en formato iCalendar (RFC 5545) para un vencimiento. No guarda ni envía nada: el contenido va en `contenido_ics` y quien llama lo importa en su calendario o lo manda por correo (por ejemplo, desde n8n). Usa `POST` porque el título y la descripción pueden ser privados; el servidor no los registra.
+
+```
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"titulo": "Pagar IVA", "fecha": "2026-12-25", "dias_aviso": 3, "ajuste": "habil_anterior"}' \
+  "http://127.0.0.1:8080/v1/recordatorios/crear"
+```
+
+- `ajuste`: `ninguno` deja la fecha tal cual, sin consultar feriados; `habil_anterior` y `habil_siguiente` mueven una fecha que cae en fin de semana o feriado nacional al día hábil más cercano (calendario de lunes a viernes). `motivo_del_ajuste` indica `fin_de_semana` o `feriado`, y no aparece si la fecha no se movió. Si no hay datos de feriados para el año de la fecha, un ajuste responde `FECHA_FUERA_DE_RANGO`.
+- El evento es de día completo en `fecha_final`. La alarma suena a las 09:00 hora local de `fecha_aviso`, que son `dias_aviso` días corridos antes.
+- El identificador del evento (`UID`) sale del título y de la fecha original, así que importar el mismo evento otra vez lo actualiza en vez de duplicarlo.
+- El texto se escapa (comas, punto y coma, barras y saltos de línea) y las líneas se pliegan a 75 octetos, como pide la RFC 5545. El título admite 200 caracteres y la descripción 2000.
 
 ## Errores
 

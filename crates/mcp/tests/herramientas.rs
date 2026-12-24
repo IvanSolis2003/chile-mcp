@@ -163,7 +163,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_trece_herramientas_con_descripcion() {
+async fn publica_las_catorce_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -177,6 +177,7 @@ async fn publica_las_trece_herramientas_con_descripcion() {
             "calcular_honorarios",
             "calcular_hora_extra",
             "convertir_monto",
+            "crear_recordatorio",
             "es_dia_habil",
             "es_feriado",
             "listar_comunas",
@@ -727,5 +728,80 @@ async fn calcular_gratificacion_con_errores() {
     ] {
         let resultado = llamar(&cliente, "calcular_gratificacion", argumentos).await;
         assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
+}
+
+#[tokio::test]
+async fn crear_recordatorio_mueve_el_feriado_y_entrega_el_ics() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "crear_recordatorio",
+        json!({
+            "titulo": "Pagar IVA, F29",
+            "fecha": "2026-12-25",
+            "dias_aviso": 3,
+            "ajuste": "habil_anterior",
+            "descripcion": "Línea 1\nLínea 2"
+        }),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["fecha_original"], "2026-12-25");
+    assert_eq!(datos["fecha_final"], "2026-12-24");
+    assert_eq!(datos["motivo_del_ajuste"], "feriado");
+    assert_eq!(datos["fecha_aviso"], "2026-12-21");
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+    let ics = datos["contenido_ics"].as_str().unwrap();
+    assert!(ics.starts_with("BEGIN:VCALENDAR\r\n"));
+    assert!(ics.contains("DTSTART;VALUE=DATE:20261224\r\n"));
+    assert!(ics.contains("SUMMARY:Pagar IVA\\, F29\r\n"));
+    assert!(ics.contains("DESCRIPTION:Línea 1\\nLínea 2\r\n"));
+    assert!(ics.contains("TRIGGER:-P2DT15H\r\n"));
+}
+
+#[tokio::test]
+async fn crear_recordatorio_sin_ajuste_no_agrega_motivo() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "crear_recordatorio",
+        json!({"titulo": "Renovar", "fecha": "2030-05-15", "dias_aviso": 0, "ajuste": "ninguno"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["fecha_final"], "2030-05-15");
+    assert!(datos.get("motivo_del_ajuste").is_none());
+}
+
+#[tokio::test]
+async fn crear_recordatorio_con_errores() {
+    let cliente = cliente(true).await;
+    let casos = [
+        (
+            json!({"titulo": "x", "fecha": "2026-12-25", "dias_aviso": 31, "ajuste": "ninguno"}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"titulo": "  ", "fecha": "2026-12-25", "dias_aviso": 1, "ajuste": "ninguno"}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"titulo": "x", "fecha": "2026-12-25", "dias_aviso": 1, "ajuste": "mañana"}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"titulo": "x", "fecha": "25-12-2026", "dias_aviso": 1, "ajuste": "ninguno"}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"titulo": "x", "fecha": "2030-05-15", "dias_aviso": 1, "ajuste": "habil_siguiente"}),
+            "FECHA_FUERA_DE_RANGO",
+        ),
+    ];
+    for (argumentos, codigo) in casos {
+        let resultado = llamar(&cliente, "crear_recordatorio", argumentos.clone()).await;
+        assert_error(&resultado, codigo);
     }
 }

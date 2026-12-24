@@ -19,6 +19,7 @@ use crate::indicadores::{
 };
 use crate::metricas::Metricas;
 use crate::reajuste::{self, CalculoReajuste};
+use crate::recordatorio::{self, Recordatorio};
 use crate::rut::{self, ErrorRut, ValidacionRut};
 use crate::territorio::{self, BusquedaComunas, ErrorTerritorio, ListaComunas};
 
@@ -32,6 +33,7 @@ pub const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto,
 pub const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
 pub const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
 pub const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del Código del Trabajo (25 % de lo devengado con tope de 4,75 ingresos mínimos); no cubre la del artículo 47. El cálculo anual usa el ingreso mínimo vigente al 31 de diciembre. La modalidad mensual es una referencia NO OFICIAL: la Dirección del Trabajo no publica una cuota mensual, el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Qué conceptos cuentan como remuneración no está verificado en fuente oficial.";
+pub const LIMITES_RECORDATORIO: &str = "Genera el archivo .ics y no guarda ni envía nada: crear el evento queda en tu calendario o flujo. El ajuste usa el calendario de lunes a viernes y solo feriados nacionales, sin feriados regionales ni comunales. El evento es de día completo y la alarma suena a las 09:00 hora local del día del aviso, contado en días corridos. El identificador del evento sale del título y de la fecha original: importar el mismo evento dos veces lo actualiza en vez de duplicarlo.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -276,6 +278,29 @@ impl<F: FuenteIndicadores> Consultas<F> {
             Ok(gratificacion::calcular_gratificacion(periodo, Utc::now())?)
         })();
         self.registrar("calcular_gratificacion", LIMITES_GRATIFICACION, resultado)
+    }
+
+    pub fn crear_recordatorio(
+        &self,
+        titulo: &str,
+        fecha: &str,
+        dias_aviso: i64,
+        ajuste: &str,
+        descripcion: Option<&str>,
+    ) -> Result<Respuesta<Recordatorio>, Fallo> {
+        let resultado = (|| {
+            let fecha = leer_fecha(fecha)?;
+            let ajuste = ajuste.parse()?;
+            Ok(recordatorio::crear_recordatorio(
+                titulo,
+                fecha,
+                dias_aviso,
+                ajuste,
+                descripcion,
+                Utc::now(),
+            )?)
+        })();
+        self.registrar("crear_recordatorio", LIMITES_RECORDATORIO, resultado)
     }
 
     pub async fn reajustar_por_ipc(
