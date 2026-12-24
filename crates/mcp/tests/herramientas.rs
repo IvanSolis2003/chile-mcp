@@ -163,7 +163,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_catorce_herramientas_con_descripcion() {
+async fn publica_las_dieciseis_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -173,6 +173,8 @@ async fn publica_las_catorce_herramientas_con_descripcion() {
         nombres,
         [
             "buscar_comuna",
+            "calcular_feriado_proporcional",
+            "calcular_finiquito",
             "calcular_gratificacion",
             "calcular_honorarios",
             "calcular_hora_extra",
@@ -804,4 +806,173 @@ async fn crear_recordatorio_con_errores() {
         let resultado = llamar(&cliente, "crear_recordatorio", argumentos.clone()).await;
         assert_error(&resultado, codigo);
     }
+}
+
+#[tokio::test]
+async fn calcular_feriado_proporcional_cuenta_festivos_y_fraccion() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_feriado_proporcional",
+        json!({
+            "fecha_termino": "2026-12-23",
+            "meses": 0,
+            "dias": 0,
+            "feriado_pendiente": 3,
+            "remuneracion_diaria": 30000
+        }),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["dias_habiles"], "3");
+    assert_eq!(datos["dias_inhabiles"], 3);
+    assert_eq!(datos["dias_a_indemnizar"], "6");
+    assert_eq!(datos["monto"], "180000");
+    assert_eq!(datos["experimental"], true);
+    assert!(datos["desglose"]["pasos"].is_array());
+    assert!(datos["fuente"].is_string());
+
+    let resultado = llamar(
+        &cliente,
+        "calcular_feriado_proporcional",
+        json!({
+            "fecha_termino": "2026-12-01",
+            "meses": 3,
+            "dias": 0,
+            "remuneracion_diaria": "30000"
+        }),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["dias_habiles"], "3.75");
+    assert_eq!(datos["dias_a_indemnizar"], "5.75");
+    assert_eq!(datos["monto"], "172500");
+}
+
+#[tokio::test]
+async fn calcular_feriado_proporcional_con_errores() {
+    let cliente = cliente(true).await;
+    let casos = [
+        (
+            json!({"fecha_termino": "2026-12-23", "meses": 12, "dias": 0, "remuneracion_diaria": 30000}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"fecha_termino": "2026-12-23", "meses": 1, "dias": 0, "remuneracion_diaria": 0}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"fecha_termino": "2030-05-15", "meses": 1, "dias": 0, "remuneracion_diaria": 30000}),
+            "FECHA_FUERA_DE_RANGO",
+        ),
+    ];
+    for (argumentos, codigo) in casos {
+        let resultado = llamar(&cliente, "calcular_feriado_proporcional", argumentos).await;
+        assert_error(&resultado, codigo);
+    }
+}
+
+fn finiquito_base() -> Value {
+    json!({
+        "fecha_inicio": "2025-03-01",
+        "fecha_termino": "2026-12-23",
+        "fecha_pago": "2026-12-24",
+        "base_indemnizatoria": 1000000,
+        "aviso_30_dias": false,
+        "causal": "necesidades_de_la_empresa",
+        "tipo_contrato": "indefinido",
+        "trabajadora_casa_particular": false,
+        "indemnizacion_pactada": false
+    })
+}
+
+#[tokio::test]
+async fn calcular_finiquito_muestra_cada_componente() {
+    let cliente = cliente(true).await;
+    let mut argumentos = finiquito_base();
+    argumentos["feriado"] = json!({
+        "meses": 0,
+        "dias": 0,
+        "feriado_pendiente": 3,
+        "remuneracion_diaria": 30000
+    });
+    argumentos["remuneraciones_pendientes"] = json!(250000);
+    let resultado = llamar(&cliente, "calcular_finiquito", argumentos).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["anios_completos"], 1);
+    assert_eq!(datos["fraccion_superior_a_seis_meses"], true);
+    assert_eq!(datos["dias_indemnizacion"], "60");
+    assert_eq!(datos["indemnizacion_anios_servicio"], "2000000");
+    assert_eq!(datos["indemnizacion_aviso_previo"], "1000000");
+    assert_eq!(datos["feriado"]["monto"], "180000");
+    assert_eq!(datos["remuneraciones_pendientes"], "250000");
+    assert_eq!(datos["total"], "3430000");
+    assert_eq!(datos["tope_base_aplicado"], false);
+    assert_eq!(datos["uf"]["fecha"], "2026-11-30");
+    assert_eq!(datos["experimental"], true);
+    assert!(datos["desglose"]["pasos"].is_array());
+}
+
+#[tokio::test]
+async fn calcular_finiquito_limita_la_base_a_90_uf() {
+    let cliente = cliente(true).await;
+    let mut argumentos = finiquito_base();
+    argumentos["base_indemnizatoria"] = json!(5000000);
+    argumentos["aviso_30_dias"] = json!(true);
+    let resultado = llamar(&cliente, "calcular_finiquito", argumentos).await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["tope_base_aplicado"], true);
+    assert_eq!(datos["tope_base"], "3553708.50");
+    assert_eq!(datos["base_usada"], "3553708.50");
+    assert_eq!(datos["indemnizacion_anios_servicio"], "7107417");
+    assert_eq!(datos["indemnizacion_aviso_previo"], "0");
+    assert!(datos.get("feriado").is_none());
+}
+
+#[tokio::test]
+async fn calcular_finiquito_con_errores() {
+    let cliente = cliente(true).await;
+    let con = |campo: &str, valor: Value| {
+        let mut argumentos = finiquito_base();
+        argumentos[campo] = valor;
+        argumentos
+    };
+    let casos = [
+        (con("causal", json!("renuncia")), "PARAMETRO_INVALIDO"),
+        (
+            con("tipo_contrato", json!("obra_o_faena")),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            con("trabajadora_casa_particular", json!(true)),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            con("indemnizacion_pactada", json!(true)),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            con("fecha_inicio", json!("1981-08-13")),
+            "PARAMETRO_INVALIDO",
+        ),
+        (con("fecha_pago", json!("2026-12-01")), "PARAMETRO_INVALIDO"),
+        (
+            con("base_indemnizatoria", json!("1000.5")),
+            "PARAMETRO_INVALIDO",
+        ),
+    ];
+    for (argumentos, codigo) in casos {
+        let resultado = llamar(&cliente, "calcular_finiquito", argumentos).await;
+        assert_error(&resultado, codigo);
+    }
+    let mut lejano = finiquito_base();
+    lejano["fecha_termino"] = json!("2030-05-15");
+    lejano["fecha_pago"] = json!("2030-05-15");
+    lejano["feriado"] = json!({"meses": 1, "dias": 0, "remuneracion_diaria": 30000});
+    let resultado = llamar(&cliente, "calcular_finiquito", lejano).await;
+    assert_error(&resultado, "FECHA_FUERA_DE_RANGO");
+
+    let sin_fuente = self::cliente(false).await;
+    let resultado = llamar(&sin_fuente, "calcular_finiquito", finiquito_base()).await;
+    assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
 }

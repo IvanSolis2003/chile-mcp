@@ -1,0 +1,38 @@
+{
+  "tema": "feriado",
+  "parametros": [
+    {
+      "clave": "dias_feriado_anual",
+      "valor": "15",
+      "unidad": "dias_habiles",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 67",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60200.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Valor por defecto, el del ejemplo de la Dirección del Trabajo; el feriado progresivo se suma al informarlo. No se pudo leer el texto del artículo 67 en la BCN."
+    },
+    {
+      "clave": "meses_por_anio",
+      "valor": "12",
+      "unidad": "meses",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 73",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60200.html",
+      "verificado_el": "2026-12-24",
+      "nota": "Los días de feriado anual se dividen por 12 para obtener los días hábiles por mes trabajado."
+    },
+    {
+      "clave": "dias_por_mes",
+      "valor": "30",
+      "unidad": "dias",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Código del Trabajo, artículo 73",
+      "fuente_url": "https://dt.gob.cl/portal/1628/w3-article-60200.html",
+      "verificado_el": "2026-12-24",
+      "nota": "El factor mensual se divide por 30 para obtener los días hábiles por día trabajado."
+    }
+  ]
+}

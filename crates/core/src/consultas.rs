@@ -8,9 +8,11 @@ use utoipa::ToSchema;
 
 use crate::calculo::ErrorCalculo;
 use crate::entradas;
+use crate::feriado_proporcional::{self, CalculoFeriadoProporcional, DatosFeriado};
 use crate::feriados::{
     self, Calendario, ConsultaFeriado, DiaHabil, ErrorFeriado, ListaFeriados, SumaDiasHabiles,
 };
+use crate::finiquito::{self, CalculoFiniquito, EntradaFiniquito, UfUsada};
 use crate::gratificacion::{self, CalculoGratificacion, Periodo};
 use crate::honorarios::{self, CalculoHonorarios};
 use crate::hora_extra::{self, CalculoHoraExtra};
@@ -34,6 +36,8 @@ pub const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinar
 pub const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
 pub const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del Código del Trabajo (25 % de lo devengado con tope de 4,75 ingresos mínimos); no cubre la del artículo 47. El cálculo anual usa el ingreso mínimo vigente al 31 de diciembre. La modalidad mensual es una referencia NO OFICIAL: la Dirección del Trabajo no publica una cuota mensual, el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Qué conceptos cuentan como remuneración no está verificado en fuente oficial.";
 pub const LIMITES_RECORDATORIO: &str = "Genera el archivo .ics y no guarda ni envía nada: crear el evento queda en tu calendario o flujo. El ajuste usa el calendario de lunes a viernes y solo feriados nacionales, sin feriados regionales ni comunales. El evento es de día completo y la alarma suena a las 09:00 hora local del día del aviso, contado en días corridos. El identificador del evento sale del título y de la fecha original: importar el mismo evento dos veces lo actualiza en vez de duplicarlo.";
+pub const LIMITES_FERIADO_PROPORCIONAL: &str = "EXPERIMENTAL: pendiente de revisión por un contador o abogado laboral. Sigue el método de la Dirección del Trabajo (días de feriado ÷ 12 por mes y ÷ 30 por día, contados desde el día siguiente al término, con sábados, domingos y festivos). El sábado es siempre inhábil para el feriado y una fracción de día pasa al siguiente día hábil. No considera feriados regionales ni comunales. Recibe la remuneración diaria ya calculada. Es una estimación y no reemplaza asesoría.";
+pub const LIMITES_FINIQUITO: &str = "EXPERIMENTAL: pendiente de revisión por un contador o abogado laboral. Solo el término por necesidades de la empresa (artículo 161) con contrato indefinido iniciado desde el 14-08-1981; no cubre otras causales, trabajadoras de casa particular, obra o faena ni indemnizaciones o topes pactados. La base indemnizatoria se recibe ya calculada y se limita a 90 UF del último día del mes anterior al pago. No descuenta el aporte del empleador al seguro de cesantía, cotizaciones, préstamos ni anticipos. No considera feriados regionales ni comunales. Es una estimación y no reemplaza asesoría.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -50,6 +54,30 @@ pub struct Respuesta<T> {
     pub datos: T,
     pub check_id: String,
     pub limitaciones: &'static str,
+}
+
+#[derive(Debug, Clone)]
+pub struct DatosFeriadoTexto {
+    pub meses: i64,
+    pub dias: i64,
+    pub dias_feriado_anual: Option<String>,
+    pub feriado_pendiente: Option<String>,
+    pub remuneracion_diaria: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct SolicitudFiniquito {
+    pub fecha_inicio: String,
+    pub fecha_termino: String,
+    pub fecha_pago: String,
+    pub base_indemnizatoria: String,
+    pub aviso_30_dias: bool,
+    pub causal: String,
+    pub tipo_contrato: String,
+    pub trabajadora_casa_particular: bool,
+    pub indemnizacion_pactada: bool,
+    pub feriado: Option<DatosFeriadoTexto>,
+    pub remuneraciones_pendientes: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
@@ -133,6 +161,25 @@ fn leer_monto(texto: &str) -> Result<Decimal, Fallo> {
 
 fn leer_mes(texto: &str) -> Result<NaiveDate, Fallo> {
     entradas::leer_mes(texto).map_err(Fallo::parametro_invalido)
+}
+
+fn leer_datos_de_feriado(datos: &DatosFeriadoTexto) -> Result<DatosFeriado, Fallo> {
+    Ok(DatosFeriado {
+        meses: datos.meses,
+        dias: datos.dias,
+        dias_feriado_anual: datos
+            .dias_feriado_anual
+            .as_deref()
+            .map(|texto| leer_numero(texto, "los días de feriado anual"))
+            .transpose()?,
+        feriado_pendiente: datos
+            .feriado_pendiente
+            .as_deref()
+            .map(|texto| leer_numero(texto, "el feriado pendiente"))
+            .transpose()?
+            .unwrap_or_default(),
+        remuneracion_diaria: leer_numero(&datos.remuneracion_diaria, "la remuneración diaria")?,
+    })
 }
 
 fn leer_calendario(texto: Option<&str>) -> Result<Calendario, Fallo> {
@@ -301,6 +348,78 @@ impl<F: FuenteIndicadores> Consultas<F> {
             )?)
         })();
         self.registrar("crear_recordatorio", LIMITES_RECORDATORIO, resultado)
+    }
+
+    pub fn calcular_feriado_proporcional(
+        &self,
+        fecha_termino: &str,
+        datos: &DatosFeriadoTexto,
+    ) -> Result<Respuesta<CalculoFeriadoProporcional>, Fallo> {
+        let resultado = (|| {
+            let fecha_termino = leer_fecha(fecha_termino)?;
+            let datos = leer_datos_de_feriado(datos)?;
+            Ok(feriado_proporcional::calcular_feriado_proporcional(
+                &datos,
+                fecha_termino,
+                Utc::now(),
+            )?)
+        })();
+        self.registrar(
+            "calcular_feriado_proporcional",
+            LIMITES_FERIADO_PROPORCIONAL,
+            resultado,
+        )
+    }
+
+    pub async fn calcular_finiquito(
+        &self,
+        solicitud: &SolicitudFiniquito,
+    ) -> Result<Respuesta<CalculoFiniquito>, Fallo> {
+        let resultado = async {
+            let entrada = EntradaFiniquito {
+                fecha_inicio: leer_fecha(&solicitud.fecha_inicio)?,
+                fecha_termino: leer_fecha(&solicitud.fecha_termino)?,
+                fecha_pago: leer_fecha(&solicitud.fecha_pago)?,
+                base_indemnizatoria: leer_numero(
+                    &solicitud.base_indemnizatoria,
+                    "la base indemnizatoria",
+                )?,
+                aviso_30_dias: solicitud.aviso_30_dias,
+                causal: solicitud.causal.clone(),
+                tipo_contrato: solicitud.tipo_contrato.clone(),
+                trabajadora_casa_particular: solicitud.trabajadora_casa_particular,
+                indemnizacion_pactada: solicitud.indemnizacion_pactada,
+                feriado: solicitud
+                    .feriado
+                    .as_ref()
+                    .map(leer_datos_de_feriado)
+                    .transpose()?,
+                remuneraciones_pendientes: solicitud
+                    .remuneraciones_pendientes
+                    .as_deref()
+                    .map(|texto| leer_numero(texto, "las remuneraciones pendientes"))
+                    .transpose()?
+                    .unwrap_or_default(),
+            };
+            finiquito::validar(&entrada)?;
+            let fecha_uf = finiquito::fecha_de_uf(entrada.fecha_pago)?;
+            let uf = indicadores::obtener_indicador(
+                &self.medida(),
+                Indicador::Uf,
+                Some(fecha_uf),
+                Utc::now(),
+            )
+            .await?;
+            let uf = UfUsada {
+                valor: uf.valor,
+                fecha: uf.fecha_vigencia,
+                fuente: uf.fuente,
+            };
+            Ok(finiquito::calcular_finiquito(&entrada, &uf, Utc::now())?)
+        }
+        .await;
+
+        self.registrar("calcular_finiquito", LIMITES_FINIQUITO, resultado)
     }
 
     pub async fn reajustar_por_ipc(

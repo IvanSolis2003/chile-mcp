@@ -7,8 +7,10 @@ use axum::http::header::CONTENT_TYPE;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use chile_core::consultas::{Consultas, Fallo, Respuesta};
+use chile_core::consultas::{Consultas, DatosFeriadoTexto, Fallo, Respuesta, SolicitudFiniquito};
+use chile_core::feriado_proporcional::CalculoFeriadoProporcional;
 use chile_core::feriados::{ConsultaFeriado, DiaHabil, ListaFeriados, SumaDiasHabiles};
+use chile_core::finiquito::CalculoFiniquito;
 use chile_core::gratificacion::CalculoGratificacion;
 use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
@@ -169,6 +171,64 @@ pub struct CuerpoRecordatorio {
     ajuste: String,
     /// Texto opcional del evento, hasta 2000 caracteres.
     descripcion: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoDatosFeriado {
+    /// Meses completos trabajados desde el último período de feriado, de 0 a 11.
+    meses: i64,
+    /// Días sueltos además de los meses, de 0 a 29.
+    dias: i64,
+    /// Días hábiles de feriado anual, incluido el progresivo; 15 por defecto.
+    dias_feriado_anual: Option<Monto>,
+    /// Días hábiles de feriado ya devengados y no tomados; 0 por defecto.
+    feriado_pendiente: Option<Monto>,
+    /// Remuneración íntegra de un día, ya calculada, en pesos.
+    remuneracion_diaria: Monto,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoFeriadoProporcional {
+    /// Último día del contrato en formato AAAA-MM-DD; el cómputo parte al día siguiente.
+    fecha_termino: String,
+    #[serde(flatten)]
+    datos: CuerpoDatosFeriado,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoFiniquito {
+    /// Fecha de inicio del contrato, AAAA-MM-DD; no puede ser anterior al 14-08-1981.
+    fecha_inicio: String,
+    /// Fecha de término del contrato, AAAA-MM-DD.
+    fecha_termino: String,
+    /// Fecha de pago del finiquito, AAAA-MM-DD; define la UF del tope de 90 UF.
+    fecha_pago: String,
+    /// Última remuneración mensual devengada, ya calculada, en pesos enteros.
+    base_indemnizatoria: Monto,
+    /// true si se avisó el término con a lo menos 30 días de anticipación.
+    aviso_30_dias: bool,
+    /// Causal de término; solo se acepta necesidades_de_la_empresa.
+    causal: String,
+    /// Tipo de contrato; solo se acepta indefinido.
+    tipo_contrato: String,
+    /// true si es trabajadora de casa particular (no está soportado).
+    trabajadora_casa_particular: bool,
+    /// true si la indemnización o su tope están pactados en el contrato (no está soportado).
+    indemnizacion_pactada: bool,
+    /// Datos del feriado a pagar; si se omite, no se calcula feriado.
+    feriado: Option<CuerpoDatosFeriado>,
+    /// Remuneraciones pendientes de pago en pesos enteros; 0 por defecto.
+    remuneraciones_pendientes: Option<Monto>,
+}
+
+fn datos_de_feriado(cuerpo: CuerpoDatosFeriado) -> DatosFeriadoTexto {
+    DatosFeriadoTexto {
+        meses: cuerpo.meses,
+        dias: cuerpo.dias,
+        dias_feriado_anual: cuerpo.dias_feriado_anual.map(|monto| monto.como_texto()),
+        feriado_pendiente: cuerpo.feriado_pendiente.map(|monto| monto.como_texto()),
+        remuneracion_diaria: cuerpo.remuneracion_diaria.como_texto(),
+    }
 }
 
 fn rechazo(fallo: Fallo) -> Response {
@@ -468,6 +528,70 @@ pub async fn calcular_gratificacion<F: FuenteIndicadores>(
 
 #[utoipa::path(
     post,
+    path = "/v1/feriado-proporcional/calcular",
+    request_body = CuerpoFeriadoProporcional,
+    responses(
+        (status = 200, body = Respuesta<CalculoFeriadoProporcional>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "FECHA_FUERA_DE_RANGO o PARAMETRO_NO_VIGENTE")
+    )
+)]
+pub async fn calcular_feriado_proporcional<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoFeriadoProporcional>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(
+            consultas.calcular_feriado_proporcional(&c.fecha_termino, &datos_de_feriado(c.datos)),
+        ),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con fecha_termino, meses, dias y remuneracion_diaria, y opcional dias_feriado_anual y feriado_pendiente",
+        )),
+    }
+}
+
+#[utoipa::path(
+    post,
+    path = "/v1/finiquito/calcular",
+    request_body = CuerpoFiniquito,
+    responses(
+        (status = 200, body = Respuesta<CalculoFiniquito>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "FECHA_FUERA_DE_RANGO o PARAMETRO_NO_VIGENTE"),
+        (status = 503, body = Fallo, description = "FUENTE_NO_DISPONIBLE: no hay UF")
+    )
+)]
+pub async fn calcular_finiquito<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoFiniquito>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => {
+            let solicitud = SolicitudFiniquito {
+                fecha_inicio: c.fecha_inicio,
+                fecha_termino: c.fecha_termino,
+                fecha_pago: c.fecha_pago,
+                base_indemnizatoria: c.base_indemnizatoria.como_texto(),
+                aviso_30_dias: c.aviso_30_dias,
+                causal: c.causal,
+                tipo_contrato: c.tipo_contrato,
+                trabajadora_casa_particular: c.trabajadora_casa_particular,
+                indemnizacion_pactada: c.indemnizacion_pactada,
+                feriado: c.feriado.map(datos_de_feriado),
+                remuneraciones_pendientes: c
+                    .remuneraciones_pendientes
+                    .map(|monto| monto.como_texto()),
+            };
+            responder(consultas.calcular_finiquito(&solicitud).await)
+        }
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con fecha_inicio, fecha_termino, fecha_pago, base_indemnizatoria, aviso_30_dias, causal, tipo_contrato, trabajadora_casa_particular e indemnizacion_pactada",
+        )),
+    }
+}
+
+#[utoipa::path(
+    post,
     path = "/v1/recordatorios/crear",
     request_body = CuerpoRecordatorio,
     responses(
@@ -565,6 +689,11 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
             "/v1/gratificacion/calcular",
             post(calcular_gratificacion::<F>),
         )
+        .route(
+            "/v1/feriado-proporcional/calcular",
+            post(calcular_feriado_proporcional::<F>),
+        )
+        .route("/v1/finiquito/calcular", post(calcular_finiquito::<F>))
         .route("/v1/recordatorios/crear", post(crear_recordatorio::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))

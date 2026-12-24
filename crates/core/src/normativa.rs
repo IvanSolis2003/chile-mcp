@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
 
-const ARCHIVOS: [(&str, &str); 4] = [
+const ARCHIVOS: [(&str, &str); 5] = [
     (
         "honorarios",
         include_str!("../../../data/normativa/honorarios.json"),
@@ -22,6 +22,10 @@ const ARCHIVOS: [(&str, &str); 4] = [
     (
         "indemnizaciones",
         include_str!("../../../data/normativa/indemnizaciones.json"),
+    ),
+    (
+        "feriado",
+        include_str!("../../../data/normativa/feriado.json"),
     ),
 ];
 
@@ -41,6 +45,7 @@ pub enum Tema {
     Jornada,
     IngresoMinimo,
     Indemnizaciones,
+    Feriado,
 }
 
 impl Tema {
@@ -50,6 +55,7 @@ impl Tema {
             Self::Jornada => "jornada",
             Self::IngresoMinimo => "ingreso_minimo",
             Self::Indemnizaciones => "indemnizaciones",
+            Self::Feriado => "feriado",
         }
     }
 }
