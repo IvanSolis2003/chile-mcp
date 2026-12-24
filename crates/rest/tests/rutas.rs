@@ -487,6 +487,69 @@ async fn reajustar_por_ipc_con_errores() {
 }
 
 #[tokio::test]
+async fn calcular_gratificacion_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/gratificacion/calcular",
+        r#"{"remuneraciones_anuales": 12000000, "anio": 2026}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["modalidad"], "anual");
+    assert_eq!(cuerpo["oficial"], true);
+    assert_eq!(cuerpo["gratificacion"], "2629377");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/gratificacion/calcular",
+        r#"{"remuneracion_mensual": 1000000, "fecha": "2026-06-15"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["modalidad"], "mensual_referencia");
+    assert_eq!(cuerpo["oficial"], false);
+    assert_eq!(cuerpo["gratificacion"], "219115");
+    assert_eq!(cuerpo["tope_aplicado"], true);
+}
+
+#[tokio::test]
+async fn calcular_gratificacion_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"remuneracion_mensual": 800000, "fecha": "2027-03-01"}"#,
+            StatusCode::NOT_FOUND,
+            "PARAMETRO_NO_VIGENTE",
+        ),
+        (
+            r#"{"remuneraciones_anuales": 8000000, "anio": 2027}"#,
+            StatusCode::NOT_FOUND,
+            "PARAMETRO_NO_VIGENTE",
+        ),
+        (r#"{}"#, StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+        (
+            r#"{"remuneracion_mensual": 0, "fecha": "2026-06-15"}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/gratificacion/calcular", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+    }
+}
+
+#[tokio::test]
 async fn calcular_honorarios_no_acepta_get_ni_parametros_en_la_url() {
     let base = levantar(true).await;
     let respuesta = reqwest::get(format!(
@@ -536,6 +599,7 @@ fn el_documento_openapi_describe_todas_las_rutas() {
         "/v1/honorarios/calcular",
         "/v1/horas-extra/calcular",
         "/v1/ipc/reajustar",
+        "/v1/gratificacion/calcular",
     ] {
         assert!(
             documento["paths"][ruta]["post"]["requestBody"].is_object(),

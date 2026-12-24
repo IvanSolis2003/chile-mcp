@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra y reajuste por IPC. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra, reajuste por IPC y gratificación legal. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -119,6 +119,18 @@ struct ParametrosReajuste {
     mes_inicial: String,
     /// Mes hasta el que se reajusta en formato AAAA-MM, por ejemplo "2026-07".
     mes_final: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosGratificacion {
+    /// Modalidad mensual (referencia no oficial): remuneración mensual en pesos enteros. Va junto con fecha.
+    remuneracion_mensual: Option<Monto>,
+    /// Modalidad mensual: fecha en formato AAAA-MM-DD; define el ingreso mínimo del tope.
+    fecha: Option<String>,
+    /// Modalidad anual: total de remuneraciones devengadas en el año, en pesos enteros. Va junto con anio.
+    remuneraciones_anuales: Option<Monto>,
+    /// Modalidad anual: año de la gratificación, por ejemplo 2026; el tope usa el ingreso mínimo al 31 de diciembre.
+    anio: Option<i32>,
 }
 
 impl Monto {
@@ -329,6 +341,31 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
                     &parametros.mes_final,
                 )
                 .await,
+        )
+    }
+
+    #[tool(
+        name = "calcular_gratificacion",
+        description = "Calcula la gratificación legal de la modalidad del artículo 50 del Código del Trabajo en Chile: el menor valor entre el 25 % de lo devengado y 4,75 ingresos mínimos. Modalidad anual (remuneraciones_anuales y anio): usa el ingreso mínimo vigente al 31 de diciembre. Modalidad mensual (remuneracion_mensual y fecha): referencia NO oficial, con el tope anual dividido en 12. Indica si se aplicó el tope e incluye el desglose; cálculo orientativo, no es asesoría laboral.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_gratificacion(
+        &self,
+        Parameters(parametros): Parameters<ParametrosGratificacion>,
+    ) -> CallToolResult {
+        responder(
+            self.consultas.calcular_gratificacion(
+                parametros
+                    .remuneracion_mensual
+                    .map(|monto| monto.como_texto())
+                    .as_deref(),
+                parametros.fecha.as_deref(),
+                parametros
+                    .remuneraciones_anuales
+                    .map(|monto| monto.como_texto())
+                    .as_deref(),
+                parametros.anio,
+            ),
         )
     }
 

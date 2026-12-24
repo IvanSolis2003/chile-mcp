@@ -1,6 +1,6 @@
 # Servidor MCP
 
-Expone doce herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra` y `reajustar_por_ipc`.
+Expone trece herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra`, `reajustar_por_ipc` y `calcular_gratificacion`.
 
 Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`, `IPC_NO_PUBLICADO`.
 
@@ -9,6 +9,8 @@ Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas inclu
 `calcular_hora_extra` recibe `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha` y, opcional, `recargo` (fracción: `0.5` es 50 %, el mínimo y el valor por defecto). Por REST: `POST /v1/horas-extra/calcular`.
 
 `reajustar_por_ipc` recibe `monto`, `mes_inicial` y `mes_final` (`AAAA-MM`). Por REST: `POST /v1/ipc/reajustar`.
+
+`calcular_gratificacion` recibe `remuneraciones_anuales` y `anio` (modalidad anual, oficial), o `remuneracion_mensual` y `fecha` (referencia mensual **no oficial**). Por REST: `POST /v1/gratificacion/calcular`.
 
 ## Ejecución
 

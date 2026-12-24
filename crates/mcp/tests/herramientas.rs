@@ -136,7 +136,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_doce_herramientas_con_descripcion() {
+async fn publica_las_trece_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -146,6 +146,7 @@ async fn publica_las_doce_herramientas_con_descripcion() {
         nombres,
         [
             "buscar_comuna",
+            "calcular_gratificacion",
             "calcular_honorarios",
             "calcular_hora_extra",
             "convertir_monto",
@@ -622,4 +623,82 @@ async fn reajustar_por_ipc_sin_fuente_no_inventa_el_indice() {
     )
     .await;
     assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn calcular_gratificacion_anual_es_oficial() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_gratificacion",
+        json!({"remuneraciones_anuales": 12000000, "anio": 2026}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["modalidad"], "anual");
+    assert_eq!(datos["oficial"], true);
+    assert_eq!(datos["tope"], "2629377");
+    assert_eq!(datos["gratificacion"], "2629377");
+    assert_eq!(datos["tope_aplicado"], true);
+    assert_eq!(datos["fecha_ingreso_minimo"], "2026-12-31");
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_gratificacion_mensual_es_una_referencia_no_oficial() {
+    let cliente = cliente(true).await;
+    let sin_tope = llamar(
+        &cliente,
+        "calcular_gratificacion",
+        json!({"remuneracion_mensual": 800000, "fecha": "2026-06-15"}),
+    )
+    .await;
+    let datos = assert_exito(&sin_tope);
+    assert_eq!(datos["modalidad"], "mensual_referencia");
+    assert_eq!(datos["oficial"], false);
+    assert_eq!(datos["gratificacion"], "200000");
+    assert_eq!(datos["tope"], "219115");
+    assert_eq!(datos["tope_aplicado"], false);
+    assert!(
+        datos["limitaciones"]
+            .as_str()
+            .unwrap()
+            .contains("NO OFICIAL")
+    );
+
+    let con_tope = llamar(
+        &cliente,
+        "calcular_gratificacion",
+        json!({"remuneracion_mensual": "1000000", "fecha": "2026-06-15"}),
+    )
+    .await;
+    let datos = assert_exito(&con_tope);
+    assert_eq!(datos["gratificacion"], "219115");
+    assert_eq!(datos["tope_aplicado"], true);
+}
+
+#[tokio::test]
+async fn calcular_gratificacion_con_errores() {
+    let cliente = cliente(true).await;
+    for argumentos in [
+        json!({"remuneracion_mensual": 800000, "fecha": "2027-03-01"}),
+        json!({"remuneraciones_anuales": 8000000, "anio": 2027}),
+    ] {
+        let resultado = llamar(&cliente, "calcular_gratificacion", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_NO_VIGENTE");
+    }
+    for argumentos in [
+        json!({}),
+        json!({"remuneracion_mensual": 800000}),
+        json!({"remuneraciones_anuales": 8000000}),
+        json!({"remuneracion_mensual": 800000, "fecha": "2026-06-15", "remuneraciones_anuales": 8000000, "anio": 2026}),
+        json!({"remuneracion_mensual": 0, "fecha": "2026-06-15"}),
+        json!({"remuneracion_mensual": "mucho", "fecha": "2026-06-15"}),
+        json!({"remuneracion_mensual": 800000, "fecha": "15-06-2026"}),
+        json!({"remuneraciones_anuales": 8000000, "anio": 999999}),
+    ] {
+        let resultado = llamar(&cliente, "calcular_gratificacion", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
 }

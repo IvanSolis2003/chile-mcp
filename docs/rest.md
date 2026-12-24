@@ -18,6 +18,7 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `POST /v1/honorarios/calcular` | cuerpo JSON: `monto`, `tipo_monto` (`bruto` o `liquido`), `fecha_emision` |
 | `POST /v1/horas-extra/calcular` | cuerpo JSON: `sueldo_mensual`, `jornada_semanal`, `horas_extra`, `fecha`, `recargo` opcional |
 | `POST /v1/ipc/reajustar` | cuerpo JSON: `monto`, `mes_inicial`, `mes_final` (`AAAA-MM`) |
+| `POST /v1/gratificacion/calcular` | cuerpo JSON: `remuneraciones_anuales` y `anio`, o `remuneracion_mensual` y `fecha` |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -54,6 +55,13 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 `calcular_hora_extra` devuelve `valor_hora_ordinaria`, `valor_hora_extra`, `total` y el `desglose`. Usa el método de la Dirección del Trabajo: sueldo ÷ 30 × 28 ÷ (4 × jornada semanal), con recargo mínimo de 50 % (`recargo` va como fracción, `0.5`). Solo acepta la jornada máxima vigente en la `fecha` (42 horas desde el 26-04-2026), porque la Dirección del Trabajo solo publica el cálculo para esa jornada. Los resultados se redondean al peso, pero el total se calcula con el valor exacto de la hora: 10 horas con sueldo de $800.000 dan $66.667, no $66.670.
 
 `reajustar_por_ipc` devuelve `monto_reajustado`, `diferencia`, `variacion_porcentual`, `indice_inicial`, `indice_final` y el `desglose`. Usa el índice general del IPC (base anual 2023 = 100, serie empalmada `F074.IPC.IND.Z.EP23.C.M` del Banco Central, publicada por el INE), no la suma de las variaciones mensuales. La variación se redondea a un decimal, como la publica el INE, y con ese valor se reajusta el monto. Los índices se guardan 24 horas en memoria y quedan respaldados en SQLite: si el Banco Central no responde se entrega el último valor guardado con un `aviso`. Si el mes final aún no se publica, responde `IPC_NO_PUBLICADO` e indica el último mes disponible. Como el IPC de un mes sale a comienzos del mes siguiente, hoy el último disponible es noviembre de 2026.
+
+`calcular_gratificacion` cubre solo la modalidad del artículo 50 del Código del Trabajo: el menor valor entre el 25 % de lo devengado y 4,75 ingresos mínimos. Hay dos modalidades, que no se pueden combinar:
+
+- **Anual** (`remuneraciones_anuales` y `anio`): usa el ingreso mínimo vigente al 31 de diciembre del año, como indica la Dirección del Trabajo. Respuesta con `oficial: true`.
+- **Mensual de referencia** (`remuneracion_mensual` y `fecha`): **no es un valor oficial**. La Dirección del Trabajo no publica una cuota mensual; el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Respuesta con `oficial: false`. Usa el ingreso mínimo vigente en la `fecha` indicada.
+
+La respuesta trae `gratificacion`, `tope`, `tope_aplicado` (`true` si el 25 % superó el tope), el ingreso mínimo usado y el `desglose`. Los resultados se redondean al peso más cercano; algunas publicaciones truncan el tope mensual y pueden diferir en un peso. Sin ingreso mínimo cargado para la fecha (por ejemplo, desde 2027 hasta que exista la cifra oficial) responde `PARAMETRO_NO_VIGENTE`.
 
 ## Errores
 

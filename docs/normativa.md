@@ -30,5 +30,6 @@ Una serie es el conjunto de valores de una misma `clave`. Sus vigencias no puede
 
 - Ingreso mínimo desde el 01-01-2027: se reajusta por IPC y aún no hay monto oficial. No se carga ningún valor.
 - Jornada: las fechas salen del cronograma de la Dirección del Trabajo; no se pudo leer el texto de la ley en la BCN.
+- Gratificación: el 25 % y el tope de 4,75 ingresos mínimos se tomaron de páginas de la Dirección del Trabajo (60162, 60164 y el dictamen 54/1); no se leyó el texto del artículo 50 en la BCN. La cuota mensual (tope ÷ 12) no figura en fuente oficial.
 - Recargo mínimo de la hora extra (50 %): se tomó de la página de la Dirección del Trabajo; no se leyó el texto del artículo 32 en la BCN.
 - Retención de honorarios desde 2029: el SII solo informa hasta 2028.
