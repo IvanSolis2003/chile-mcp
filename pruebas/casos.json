@@ -1,0 +1,136 @@
+{
+  "ahora": "2026-12-24T15:00:00Z",
+  "casos": [
+    {
+      "nombre": "rut válido",
+      "herramienta": "validar_rut",
+      "entrada": { "rut": "12345678-5" },
+      "esperado": { "valido": true, "rut": "12.345.678-5", "numero": 12345678, "digito_verificador": "5" }
+    },
+    {
+      "nombre": "rut con dígito verificador incorrecto",
+      "herramienta": "validar_rut",
+      "entrada": { "rut": "12345678-9" },
+      "error": "RUT_INVALIDO"
+    },
+    {
+      "nombre": "sábado no es hábil con el calendario por defecto",
+      "herramienta": "es_dia_habil",
+      "entrada": { "fecha": "2026-12-12" },
+      "esperado": { "es_habil": false, "fecha": "2026-12-12" }
+    },
+    {
+      "nombre": "calendario desconocido",
+      "herramienta": "es_dia_habil",
+      "entrada": { "fecha": "2026-12-14", "calendario": "domingos" },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "suma de un día hábil sobre Nochebuena",
+      "herramienta": "sumar_dias_habiles",
+      "entrada": { "fecha": "2026-12-24", "dias": 1 },
+      "esperado": { "fecha_resultante": "2026-12-28", "dias": 1 }
+    },
+    {
+      "nombre": "fecha de calendario inexistente",
+      "herramienta": "sumar_dias_habiles",
+      "entrada": { "fecha": "2026-02-30", "dias": 1 },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "honorarios desde el bruto",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2026-06-15" },
+      "esperado": { "bruto": "800000", "retencion": "122000", "liquido": "678000" }
+    },
+    {
+      "nombre": "honorarios desde el líquido",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": "678000", "tipo_monto": "liquido", "fecha_emision": "2026-06-15" },
+      "esperado": { "bruto": "800000", "retencion": "122000", "liquido": "678000" }
+    },
+    {
+      "nombre": "honorarios con redondeo al peso",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": 555555, "tipo_monto": "bruto", "fecha_emision": "2026-06-15" },
+      "esperado": { "retencion": "84722" }
+    },
+    {
+      "nombre": "honorarios sin tasa vigente",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": 800000, "tipo_monto": "bruto", "fecha_emision": "2024-12-31" },
+      "error": "PARAMETRO_NO_VIGENTE"
+    },
+    {
+      "nombre": "honorarios con centavos",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": "1000.5", "tipo_monto": "bruto", "fecha_emision": "2026-06-15" },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "honorarios con tipo de monto desconocido",
+      "herramienta": "calcular_honorarios",
+      "entrada": { "monto": 800000, "tipo_monto": "neto", "fecha_emision": "2026-06-15" },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "hora extra con jornada de 42 horas",
+      "herramienta": "calcular_hora_extra",
+      "entrada": { "sueldo_mensual": 800000, "jornada_semanal": 42, "horas_extra": 10, "fecha": "2026-06-15" },
+      "esperado": { "total": "66667" }
+    },
+    {
+      "nombre": "hora extra con jornada que no rige",
+      "herramienta": "calcular_hora_extra",
+      "entrada": { "sueldo_mensual": 800000, "jornada_semanal": 40, "horas_extra": 10, "fecha": "2026-06-15" },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "reajuste por IPC de un año",
+      "herramienta": "reajustar_por_ipc",
+      "entrada": {
+        "monto": 500000,
+        "mes_inicial": "2025-07",
+        "mes_final": "2026-07",
+        "indice_inicial": "108.62",
+        "indice_final": "112.45"
+      },
+      "esperado": {
+        "variacion_porcentual": "3.5",
+        "monto_reajustado": "517500",
+        "indice_inicial": "108.62",
+        "indice_final": "112.45"
+      }
+    },
+    {
+      "nombre": "reajuste con meses invertidos",
+      "herramienta": "reajustar_por_ipc",
+      "entrada": {
+        "monto": 500000,
+        "mes_inicial": "2026-07",
+        "mes_final": "2025-07",
+        "indice_inicial": "112.45",
+        "indice_final": "108.62"
+      },
+      "error": "PARAMETRO_INVALIDO"
+    },
+    {
+      "nombre": "gratificación anual con tope",
+      "herramienta": "calcular_gratificacion",
+      "entrada": { "remuneraciones_anuales": 12000000, "anio": 2026 },
+      "esperado": { "gratificacion": "2629377", "tope_aplicado": true, "oficial": true }
+    },
+    {
+      "nombre": "gratificación mensual de referencia",
+      "herramienta": "calcular_gratificacion",
+      "entrada": { "remuneracion_mensual": 500000, "fecha": "2026-06-15" },
+      "esperado": { "gratificacion": "125000", "tope_aplicado": false, "oficial": false }
+    },
+    {
+      "nombre": "gratificación con las dos modalidades a la vez",
+      "herramienta": "calcular_gratificacion",
+      "entrada": { "remuneracion_mensual": 500000, "fecha": "2026-06-15", "remuneraciones_anuales": 12000000, "anio": 2026 },
+      "error": "PARAMETRO_INVALIDO"
+    }
+  ]
+}

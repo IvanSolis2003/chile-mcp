@@ -1,6 +1,7 @@
 pub mod calculo;
 pub mod consultas;
 pub mod desglose;
+pub mod entradas;
 pub mod feriados;
 pub mod gratificacion;
 pub mod honorarios;

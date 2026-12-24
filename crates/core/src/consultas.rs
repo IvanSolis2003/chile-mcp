@@ -7,6 +7,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::calculo::ErrorCalculo;
+use crate::entradas;
 use crate::feriados::{
     self, Calendario, ConsultaFeriado, DiaHabil, ErrorFeriado, ListaFeriados, SumaDiasHabiles,
 };
@@ -23,14 +24,14 @@ use crate::territorio::{self, BusquedaComunas, ErrorTerritorio, ListaComunas};
 
 const FUENTE_EXTERNA: &str = "banco_central";
 
-const LIMITES_RUT: &str = "Solo verifica el dígito verificador (módulo 11). No confirma que el RUT exista ni a quién pertenece.";
+pub const LIMITES_RUT: &str = "Solo verifica el dígito verificador (módulo 11). No confirma que el RUT exista ni a quién pertenece.";
 const LIMITES_INDICADOR: &str = "Serie publicada por el Banco Central de Chile. La UF, el dólar y el euro son valores diarios; la UTM y el IPC son mensuales. Si la fuente no responde, se entrega el último valor guardado con un aviso.";
 const LIMITES_CONVERSION: &str = "Usa los valores del Banco Central de la fecha pedida, no una cotización de compra o venta. El resultado se redondea a 6 decimales.";
-const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
-const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
-const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
-const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
-const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del Código del Trabajo (25 % de lo devengado con tope de 4,75 ingresos mínimos); no cubre la del artículo 47. El cálculo anual usa el ingreso mínimo vigente al 31 de diciembre. La modalidad mensual es una referencia NO OFICIAL: la Dirección del Trabajo no publica una cuota mensual, el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Qué conceptos cuentan como remuneración no está verificado en fuente oficial.";
+pub const LIMITES_FERIADOS: &str = "Datos propios contrastados entre fuentes no oficiales; no es una fuente oficial. Solo feriados nacionales: no incluye los regionales ni los comunales.";
+pub const LIMITES_HONORARIOS: &str = "La retención es un anticipo del impuesto, no el impuesto final. No calcula cotizaciones previsionales ni la devolución de la Operación Renta. La tasa es la del año de la fecha de emisión; el redondeo es al peso más cercano.";
+pub const LIMITES_HORA_EXTRA: &str = "Solo sueldo mensual con la jornada ordinaria máxima vigente en la fecha; la Dirección del Trabajo solo publica el cálculo para esa jornada. No cubre sueldo diario, por hora ni variable, ni jornada parcial. Usa el sueldo pactado: no lo reemplaza por el ingreso mínimo. No valida el máximo de horas extra por día ni las distribuye entre meses. Los minutos se ingresan como fracción de hora.";
+pub const LIMITES_REAJUSTE: &str = "Usa el índice general del IPC (base anual 2023 = 100, empalmado) del INE publicado por el Banco Central; la variación se redondea a un decimal, como la publica el INE. El contrato define qué meses comparar y cada cuánto se reajusta. No cubre reajustes en UF ni cláusulas con tope o piso. El IPC de un mes se publica a comienzos del mes siguiente; si falta, se informa el último mes disponible.";
+pub const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del Código del Trabajo (25 % de lo devengado con tope de 4,75 ingresos mínimos); no cubre la del artículo 47. El cálculo anual usa el ingreso mínimo vigente al 31 de diciembre. La modalidad mensual es una referencia NO OFICIAL: la Dirección del Trabajo no publica una cuota mensual, el tope es el anual dividido en 12 y el monto es un anticipo que puede requerir ajuste al cierre del año. Qué conceptos cuentan como remuneración no está verificado en fuente oficial.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -117,31 +118,19 @@ impl From<ErrorTerritorio> for Fallo {
 }
 
 fn leer_fecha(texto: &str) -> Result<NaiveDate, Fallo> {
-    texto.trim().parse().map_err(|_| {
-        Fallo::parametro_invalido(format!("la fecha '{texto}' no tiene el formato AAAA-MM-DD"))
-    })
+    entradas::leer_fecha(texto).map_err(Fallo::parametro_invalido)
 }
 
 fn leer_numero(texto: &str, nombre: &str) -> Result<Decimal, Fallo> {
-    let limpio = texto.trim();
-    Decimal::from_str(limpio)
-        .or_else(|_| Decimal::from_scientific(limpio))
-        .map_err(|_| Fallo::parametro_invalido(format!("{nombre} '{texto}' no es un número")))
+    entradas::leer_numero(texto, nombre).map_err(Fallo::parametro_invalido)
 }
 
 fn leer_monto(texto: &str) -> Result<Decimal, Fallo> {
-    leer_numero(texto, "el monto")
+    entradas::leer_monto(texto).map_err(Fallo::parametro_invalido)
 }
 
 fn leer_mes(texto: &str) -> Result<NaiveDate, Fallo> {
-    let limpio = texto.trim();
-    let valido = limpio.len() == 7 && limpio.as_bytes().get(4) == Some(&b'-');
-    valido
-        .then(|| NaiveDate::parse_from_str(&format!("{limpio}-01"), "%Y-%m-%d").ok())
-        .flatten()
-        .ok_or_else(|| {
-            Fallo::parametro_invalido(format!("el mes '{texto}' no tiene el formato AAAA-MM"))
-        })
+    entradas::leer_mes(texto).map_err(Fallo::parametro_invalido)
 }
 
 fn leer_calendario(texto: Option<&str>) -> Result<Calendario, Fallo> {
@@ -281,21 +270,9 @@ impl<F: FuenteIndicadores> Consultas<F> {
         anio: Option<i32>,
     ) -> Result<Respuesta<CalculoGratificacion>, Fallo> {
         let resultado = (|| {
-            let periodo = match (remuneracion_mensual, fecha, remuneraciones_anuales, anio) {
-                (Some(remuneracion), Some(fecha), None, None) => Periodo::Mensual {
-                    remuneracion: leer_numero(remuneracion, "la remuneración mensual")?,
-                    fecha: leer_fecha(fecha)?,
-                },
-                (None, None, Some(remuneraciones), Some(anio)) => Periodo::Anual {
-                    remuneraciones: leer_numero(remuneraciones, "el total de remuneraciones")?,
-                    anio,
-                },
-                _ => {
-                    return Err(Fallo::parametro_invalido(
-                        "indica remuneracion_mensual y fecha, o remuneraciones_anuales y anio, pero no ambos",
-                    ));
-                }
-            };
+            let periodo =
+                Periodo::desde_texto(remuneracion_mensual, fecha, remuneraciones_anuales, anio)
+                    .map_err(Fallo::parametro_invalido)?;
             Ok(gratificacion::calcular_gratificacion(periodo, Utc::now())?)
         })();
         self.registrar("calcular_gratificacion", LIMITES_GRATIFICACION, resultado)
