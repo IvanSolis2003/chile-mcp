@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra, reajuste por IPC y gratificación legal. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra, reajuste por IPC, gratificación legal, permiso de circulación y mes de revisión técnica. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -95,6 +95,22 @@ struct ParametrosHonorarios {
     tipo_monto: String,
     /// Fecha de emisión de la boleta en formato AAAA-MM-DD; define la tasa de retención.
     fecha_emision: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosPermisoCirculacion {
+    /// Tasación fiscal del vehículo en pesos enteros, como número o texto, por ejemplo 8000000. Se consulta en el SII.
+    tasacion_fiscal: Monto,
+    /// Año del permiso, por ejemplo 2026; define la UTM de enero que se usa.
+    anio: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosMesRevision {
+    /// Último dígito de la patente, de 0 a 9, como número o texto. No envíes la patente completa.
+    ultimo_digito: Monto,
+    /// Fecha de referencia en formato AAAA-MM-DD. Si se omite, se usa hoy en Chile.
+    fecha: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -500,6 +516,40 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
             parametros.dias_aviso,
             &parametros.ajuste,
             parametros.descripcion.as_deref(),
+        ))
+    }
+
+    #[tool(
+        name = "calcular_permiso_circulacion",
+        description = "Calcula el valor del permiso de circulación de un vehículo liviano usado en Chile a partir de su tasación fiscal y el año, con la escala progresiva y acumulativa del SII en UTM de enero del año (1 %, 2 %, 3 %, 4 % y 4,5 % por tramos) y un mínimo de media UTM. Incluye el desglose por tramo. No cubre vehículos nuevos, pesados, eléctricos con beneficio ni pagos atrasados; la tasación fiscal se consulta en el SII. Cálculo orientativo: el monto final lo fija el municipio.",
+        annotations(read_only_hint = true)
+    )]
+    async fn calcular_permiso_circulacion(
+        &self,
+        Parameters(parametros): Parameters<ParametrosPermisoCirculacion>,
+    ) -> CallToolResult {
+        responder(
+            self.consultas
+                .calcular_permiso_circulacion(
+                    &parametros.tasacion_fiscal.como_texto(),
+                    parametros.anio,
+                )
+                .await,
+        )
+    }
+
+    #[tool(
+        name = "consultar_mes_revision",
+        description = "Indica en qué mes del año corresponde la revisión técnica de un vehículo en Chile según el último dígito de su patente (0 a 9), y el próximo turno desde una fecha. No pide la patente completa ni consulta el estado de ningún vehículo. Manda la fecha de vencimiento del certificado vigente; el calendario se contrastó con medios, no con la ficha oficial.",
+        annotations(read_only_hint = true)
+    )]
+    async fn consultar_mes_revision(
+        &self,
+        Parameters(parametros): Parameters<ParametrosMesRevision>,
+    ) -> CallToolResult {
+        responder(self.consultas.consultar_mes_revision(
+            &parametros.ultimo_digito.como_texto(),
+            parametros.fecha.as_deref(),
         ))
     }
 

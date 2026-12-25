@@ -20,8 +20,10 @@ use crate::indicadores::{
     self, Conversion, ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Unidad, ValorIndicador,
 };
 use crate::metricas::Metricas;
+use crate::permiso_circulacion::{self, CalculoPermisoCirculacion, UtmUsada};
 use crate::reajuste::{self, CalculoReajuste};
 use crate::recordatorio::{self, Recordatorio};
+use crate::revision_tecnica::{self, ConsultaMesRevision};
 use crate::rut::{self, ErrorRut, ValidacionRut};
 use crate::territorio::{self, BusquedaComunas, ErrorTerritorio, ListaComunas};
 
@@ -38,6 +40,8 @@ pub const LIMITES_GRATIFICACION: &str = "Solo la modalidad del artículo 50 del 
 pub const LIMITES_RECORDATORIO: &str = "Genera el archivo .ics y no guarda ni envía nada: crear el evento queda en tu calendario o flujo. El ajuste usa el calendario de lunes a viernes y solo feriados nacionales, sin feriados regionales ni comunales. El evento es de día completo y la alarma suena a las 09:00 hora local del día del aviso, contado en días corridos. El identificador del evento sale del título y de la fecha original: importar el mismo evento dos veces lo actualiza en vez de duplicarlo.";
 pub const LIMITES_FERIADO_PROPORCIONAL: &str = "EXPERIMENTAL: pendiente de revisión por un contador o abogado laboral. Sigue el método de la Dirección del Trabajo (días de feriado ÷ 12 por mes y ÷ 30 por día, contados desde el día siguiente al término, con sábados, domingos y festivos). El sábado es siempre inhábil para el feriado y una fracción de día pasa al siguiente día hábil. No considera feriados regionales ni comunales. Recibe la remuneración diaria ya calculada. Es una estimación y no reemplaza asesoría.";
 pub const LIMITES_FINIQUITO: &str = "EXPERIMENTAL: pendiente de revisión por un contador o abogado laboral. Solo el término por necesidades de la empresa (artículo 161) con contrato indefinido iniciado desde el 14-08-1981; no cubre otras causales, trabajadoras de casa particular, obra o faena ni indemnizaciones o topes pactados. La base indemnizatoria se recibe ya calculada y se limita a 90 UF del último día del mes anterior al pago. No descuenta el aporte del empleador al seguro de cesantía, cotizaciones, préstamos ni anticipos. No considera feriados regionales ni comunales. Es una estimación y no reemplaza asesoría.";
+pub const LIMITES_PERMISO_CIRCULACION: &str = "Solo vehículos livianos usados, con la escala progresiva del SII sobre la tasación fiscal en UTM de enero del año. No cubre vehículos nuevos (cálculo proporcional sobre la factura), pesados, eléctricos o híbridos con beneficio, vehículos con liberación aduanera ni pagos atrasados, reajustes o multas. La tasación fiscal se consulta en el SII: esta herramienta no la busca. El redondeo al peso más cercano es una convención propia, porque el SII no declara la regla. Es una estimación del valor base del permiso: el monto final lo fija el municipio y puede incluir otros cobros (por ejemplo el seguro obligatorio).";
+pub const LIMITES_REVISION_TECNICA: &str = "Solo calendario por último dígito de la patente. No consulta el estado de la revisión de ningún vehículo ni pide la patente completa. Manda la fecha de vencimiento del certificado vigente, no el mes. No distingue tipos de vehículo ni plazos de vehículos nuevos. El calendario se contrastó con medios, no con la ficha oficial de ChileAtiende, que no pudo leerse.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -91,6 +95,14 @@ impl Fallo {
     pub fn parametro_invalido(mensaje: impl Into<String>) -> Self {
         Self {
             codigo: "PARAMETRO_INVALIDO",
+            mensaje: mensaje.into(),
+            check_id: nuevo_check_id(),
+        }
+    }
+
+    pub fn parametro_no_vigente(mensaje: impl Into<String>) -> Self {
+        Self {
+            codigo: "PARAMETRO_NO_VIGENTE",
             mensaje: mensaje.into(),
             check_id: nuevo_check_id(),
         }
@@ -309,6 +321,74 @@ impl<F: FuenteIndicadores> Consultas<F> {
         .await;
 
         self.registrar("convertir_monto", LIMITES_CONVERSION, resultado)
+    }
+
+    pub async fn calcular_permiso_circulacion(
+        &self,
+        tasacion_fiscal: &str,
+        anio: i32,
+    ) -> Result<Respuesta<CalculoPermisoCirculacion>, Fallo> {
+        let resultado = async {
+            let tasacion = leer_monto(tasacion_fiscal)?;
+            permiso_circulacion::validar(tasacion, anio)?;
+            let enero = permiso_circulacion::enero_de(anio)?;
+            let utm = indicadores::obtener_indicador(
+                &self.medida(),
+                Indicador::Utm,
+                Some(enero),
+                Utc::now(),
+            )
+            .await
+            .map_err(|error| match error {
+                ErrorIndicador::FechaFueraDeRango { .. } => Fallo::parametro_no_vigente(format!(
+                    "la UTM de enero de {anio} aún no está publicada"
+                )),
+                otro => Fallo::from(otro),
+            })?;
+            let utm = UtmUsada {
+                valor: utm.valor,
+                fecha: utm.fecha_vigencia,
+                fuente: utm.fuente,
+            };
+            Ok(permiso_circulacion::calcular_permiso_circulacion(
+                tasacion,
+                anio,
+                &utm,
+                Utc::now(),
+            )?)
+        }
+        .await;
+
+        self.registrar(
+            "calcular_permiso_circulacion",
+            LIMITES_PERMISO_CIRCULACION,
+            resultado,
+        )
+    }
+
+    pub fn consultar_mes_revision(
+        &self,
+        ultimo_digito: &str,
+        fecha: Option<&str>,
+    ) -> Result<Respuesta<ConsultaMesRevision>, Fallo> {
+        let resultado = (|| {
+            let ultimo_digito = revision_tecnica::leer_digito(ultimo_digito)?;
+            let ahora = Utc::now();
+            let fecha = match fecha {
+                Some(texto) => leer_fecha(texto)?,
+                None => indicadores::hoy_en_chile(ahora),
+            };
+            Ok(revision_tecnica::consultar_mes_revision(
+                ultimo_digito,
+                fecha,
+                ahora,
+            )?)
+        })();
+        self.registrar(
+            "consultar_mes_revision",
+            LIMITES_REVISION_TECNICA,
+            resultado,
+        )
     }
 
     pub fn calcular_gratificacion(
