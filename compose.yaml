@@ -1,6 +1,6 @@
 services:
   chile-mcp:
-    image: chile-mcp:0.3.0
+    image: chile-mcp:0.4.0
     build: .
     restart: unless-stopped
     environment:
