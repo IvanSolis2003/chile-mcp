@@ -2,7 +2,7 @@
 
 Reglas para `calcular_sueldo_liquido` (v0.4, etapa CHM-22). Este documento va **antes** del código: no se programa nada hasta que se apruebe. Cada regla indica su fuente y si se verificó. La herramienta será **experimental** (`experimental: true`) hasta comparar diez liquidaciones reales revisadas por un contador.
 
-Estado de las fuentes: se leyeron las páginas del SII y de la Superintendencia de Pensiones (SP) y de la Dirección del Trabajo (DT) citadas abajo, el 25-12-2026. **No se pudo leer** la ficha de ChileAtiende ni el texto de las resoluciones en la Biblioteca del Congreso Nacional (BCN), y las comisiones de "Infórmate y Decide" cargan por script (la tabla salió vacía). Lo no verificado está en la sección "Pendientes de confirmar".
+Estado de las fuentes: se leyeron las páginas del SII y de la Superintendencia de Pensiones (SP) y de la Dirección del Trabajo (DT) citadas abajo, y el texto completo de la Circular 19 de 2020 del SII, el 25-12-2026. **No se pudo leer** la ficha de ChileAtiende ni el texto de las resoluciones en la Biblioteca del Congreso Nacional (BCN), y las comisiones de "Infórmate y Decide" cargan por script (la tabla salió vacía). Lo no verificado está en la sección "Pendientes de confirmar".
 
 ## Fuentes leídas
 
@@ -10,9 +10,11 @@ Estado de las fuentes: se leyeron las páginas del SII y de la Superintendencia 
 | --- | --- | --- |
 | SII-IU | [Impuesto Único de Segunda Categoría 2026](https://www.sii.cl/valores_y_fechas/impuesto_2da_categoria/impuesto2026.htm) (tablas mensuales en pesos) | Tabla de diciembre 2026 y de enero 2026. No cita norma ni da la tabla en UTM |
 | SII-FAQ | [¿Cómo se calcula el Impuesto Único de Segunda Categoría?](https://www.sii.cl/preguntas_frecuentes/declaracion_renta/001_140_3545.htm) | Actualizada el 07-04-2026. No cita norma |
+| SII-C19 | [Circular 19 del SII](https://www.sii.cl/normativa_legislacion/circulares/2020/circu19.pdf) sobre los artículos 42 N° 1, 43 y 47 de la Ley de la Renta | 25-03-2020. Aplica la Ley 21.210 (Diario Oficial del 24-02-2020), vigente desde el 01-01-2020 |
 | SP-TOPES | [Topes imponibles definitivos 2026](https://www.spensiones.cl/portal/institucional/594/w3-article-16921.html) | 10-02-2026. Reemplaza a la nota de enero |
 | SP-TOPES-ENE | [Topes imponibles provisorios 2026](https://www.spensiones.cl/portal/institucional/594/w3-article-16885.html) | 09-01-2026 |
-| SP-COM | [¿En qué consiste la comisión que cobra una AFP?](https://spensiones.cl/portal/institucional/594/w3-article-2810.html) | Sin fecha de página; menciona vigencia desde el 01-10-2025 |
+| SP-COM | [¿En qué consiste la comisión que cobra una AFP?](https://spensiones.cl/portal/institucional/594/w3-article-2810.html) y [¿Cómo puedo saber qué comisión me cobra mi AFP?](https://www.spensiones.cl/portal/institucional/594/w3-article-2815.html) | Sin fecha de página; la primera menciona vigencia desde el 01-10-2025. Las dos listan los mismos siete porcentajes |
+| SP-SIS | [¿Quiénes tienen cobertura del SIS?](https://www.spensiones.cl/portal/institucional/594/w3-article-2955.html) | Sin fecha de página. Dice que desde noviembre de 2026 la tasa vigente del SIS para empleadores es 1,79 % de la remuneración imponible |
 | DT-CES | [Seguro de cesantía al pasar de plazo fijo a indefinido](https://dt.gob.cl/portal/1628/w3-article-95309.html) | Última modificación 14-03-2025. Cita la Ley 19.728, artículo 5 |
 | DT-GRAT | [Gratificación legal](https://dt.gob.cl/portal/1628/w3-article-60162.html) | Ya cargada en `data/normativa/ingreso_minimo.json` |
 
@@ -35,7 +37,7 @@ Todos irán en `data/normativa/` (tema nuevo `sueldo_liquido`), con norma, fuent
 
 ### Tabla del impuesto único (en UTM)
 
-El SII publica la tabla solo en pesos. Para una tabla permanente la expreso en UTM dividiendo por la UTM del mes. La UTM de diciembre 2026 es $72.802 (aparece en la Circular 50 de 2026, que no se leyó entera; la deduje de que $982.827 = 13,5 × 72.802 exacto). Con la UTM de enero ($69.751) la tabla de enero da los mismos valores: $941.638,50 = 13,5 × 69.751.
+La tabla en UTM está en la Circular 19 del SII (SII-C19), que cita el artículo 43 N° 1 de la Ley de la Renta modificado por la Ley 21.210, y dice que "para convertir la tabla precedente a pesos deben multiplicarse los valores anotados en las columnas (2), (3) y (5) por el valor de la UTM del mes respectivo". Los valores de esta tabla son los de esa circular. La página SII-IU publica solo la versión en pesos; con la UTM de diciembre 2026 ($72.802, deducida de que $982.827 = 13,5 × 72.802 exacto) y con la de enero ($69.751, $941.638,50 = 13,5 × 69.751) coinciden.
 
 | Desde (UTM) | Hasta (UTM) | Factor | Cantidad a rebajar (UTM) | Pesos de diciembre 2026 (control) |
 | --- | --- | --- | --- | --- |
@@ -48,7 +50,7 @@ El SII publica la tabla solo en pesos. Para una tabla permanente la expreso en U
 | 120 | 310 | 0,35 | 23,32 | hasta $22.568.620; rebaja $1.697.742,64 |
 | 310 | sin límite | 0,40 | 38,82 | desde $22.568.620; rebaja $2.826.173,64 |
 
-Control hecho: cada límite y cada rebaja en pesos de diciembre coincide con la UTM multiplicada por su valor en UTM (por ejemplo, 1,74 × 72.802 = 126.675,48). Las pruebas repetirán esta verificación.
+Control hecho: cada límite y cada rebaja en pesos de diciembre, publicada por SII-IU, coincide con la UTM multiplicada por su valor en UTM (por ejemplo, 1,74 × 72.802 = 126.675,48). Las pruebas repetirán esta verificación.
 
 ## Fórmula
 
@@ -60,7 +62,7 @@ Todo se calcula en `crates/core` con `rust_decimal`, sin red, reloj ni archivos.
 4. **AFP** = (10 % + comisión de la AFP elegida) × imponible con tope.
 5. **Salud** = 7 % × imponible con tope. Si el plan de la isapre cuesta más, la diferencia se descuenta aparte, como entrada `salud_adicional` (ver pendientes).
 6. **Cesantía del trabajador** = 0,6 % × imponible con tope de cesantía, solo con contrato indefinido; 0 con plazo fijo.
-7. **Base del impuesto** = imponible bruto − AFP − salud − cesantía. Si es negativa, 0. Los haberes no imponibles (colación, movilización) no entran a la base ni al tope.
+7. **Base del impuesto** = imponible bruto − cotización obligatoria de pensión − salud − cesantía del trabajador (artículo 42 N° 1 de la Ley de la Renta, según SII-C19). La salud se rebaja solo hasta el tope y la cesantía sobre su tope. Si es negativa, 0. Los haberes no imponibles (colación, movilización) no entran a la base ni al tope. Qué pasa con la comisión de la AFP y con la salud sobre el 7 % queda en los pendientes.
 8. **Impuesto único** = `base × factor − rebaja_UTM × UTM`, con el tramo que corresponda a la base (comparada contra los límites en UTM × UTM del mes). Exento hasta 13,5 UTM.
 9. **Líquido** = imponible bruto + haberes no imponibles − AFP − salud − cesantía − impuesto − otros descuentos informados.
 
@@ -101,12 +103,12 @@ Respuesta: `liquido`, `imponible`, `descuentos` (AFP, salud, cesantía), `base_i
 ## Pendientes de confirmar antes de programar
 
 1. **Comisiones AFP de diciembre 2026.** La lista de SP-COM no trae fecha y la tabla de "Infórmate y Decide" no se pudo leer. Necesito que abras https://spensiones.cl/infoafp, mires la tabla de "Cotizante" y me confirmes los siete porcentajes.
-2. **10 % de pensión y 7 % de salud.** Son reglas conocidas del sistema, pero no las leí en una página oficial. Hay que citar el decreto ley o la ficha del SP/Fonasa antes de cargarlas.
-3. **Qué se descuenta de la base del impuesto.** SII-FAQ habla de "cotizaciones previsionales y de salud de cargo del trabajador" y no menciona la cesantía. Una circular del SII de 2020 (resultado de búsqueda, no leída) indica que también se excluyen las de seguro de desempleo y que el tope de la base de salud es 60 UF. Hay que leerla antes de decidir si la cesantía y la comisión AFP reducen la base y si la salud adicional también.
-4. **UF para el tope.** Un resultado de AFP Capital dice que se usa la UF del último día del mes de remuneración. No es fuente oficial; confirmar con la SP.
-5. **Cesantía en otros casos.** Contrato por obra o faena, y trabajadores con 11 años o más con el mismo empleador (puede dejar de cotizar). No se leyó ninguna fuente; quedan fuera.
+2. **10 % de pensión y 7 % de salud.** Son reglas conocidas del sistema, pero ninguna página oficial leída trae el porcentaje. SII-C19 menciona el artículo 16 del DL 3.500 (tope) y que la cotización de salud de pensionados es el 7 % de la pensión (artículo 85 del DL 3.500). Falta citar el artículo 17 del DL 3.500 para el 10 % y la norma del 7 % de los trabajadores antes de cargarlos.
+3. **Base del impuesto: resuelto en parte.** SII-C19, que ahora sí se leyó, confirma que el artículo 42 N° 1 excluye de la base las "imposiciones obligatorias" de pensión, las cotizaciones de salud calculadas sobre el tope del artículo 16 del DL 3.500 y la cotización de cesantía del trabajador (0,6 %). Sigue sin resolverse: (a) si la comisión de la AFP también se rebaja (la circular habla solo de "imposiciones obligatorias") y (b) si la parte de salud sobre el 7 % (el plan de la isapre) se rebaja o no, porque la circular solo habla de "las cotizaciones que se destinen a financiar las prestaciones de salud, calculadas sobre el límite máximo imponible". Mientras tanto la comisión no se rebajaría y la salud adicional tampoco.
+4. **UF para el tope: resuelto.** SII-C19 dice que el límite de la cesantía se mide con "su valor al último día del mes anterior al pago del aporte". Como las cotizaciones de un mes se pagan el mes siguiente (SP-TOPES: las de febrero hasta el 10 de marzo), equivale a la UF del último día del mes de la remuneración. Se aplica el mismo criterio al tope de AFP y salud, que es el del artículo 16 del DL 3.500; falta ver ese artículo.
+5. **Cesantía en otros casos.** Contrato por obra o faena, y trabajadores con 11 años o más con el mismo empleador (puede dejar de cotizar): no se leyó ninguna fuente y quedan fuera. SII-C19 agrega que la Ley 19.728 excluye a los trabajadores de casa particular, los contratos de aprendizaje, los menores de 18 años y los pensionados; la herramienta tampoco los cubre.
 6. **Tope de la gratificación.** El archivo actual dice que se mide con el ingreso mínimo vigente al 31 de diciembre del año; con eso en 2027 faltaría la cifra hasta que se publique. Decidir cuál ingreso mínimo usa el cálculo mensual.
-7. **Tabla en UTM.** Está deducida de las tablas en pesos. Contrastarla con la Circular 50 de 2026 o con el artículo 43 N°1 de la Ley de la Renta (no se pudo abrir la BCN).
+7. **Tabla en UTM: resuelto.** Coincide con la del SII-C19. Falta solo confirmar que no cambió desde la Ley 21.210 (el SII la publica cada mes en pesos con la misma estructura).
 8. **Revisión externa.** Diez liquidaciones reales con contador antes de quitar `experimental`.
 
 ## Fuera de alcance
