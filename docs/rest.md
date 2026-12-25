@@ -117,7 +117,7 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 `consultar_mes_revision` entrega el mes de la revisión técnica según el último dígito de la patente (9 enero, 0 febrero, 1 abril, 2 mayo, 3 junio, 4 julio, 5 agosto, 6 septiembre, 7 octubre y 8 noviembre; marzo y diciembre no tienen dígito) y el próximo turno desde `fecha`, que por defecto es hoy en Chile. Solo recibe el último dígito: nunca pidas ni envíes la patente completa.
 
 - La respuesta trae `mes`, `nombre_mes`, `en_el_mes_asignado`, `proximo_turno_desde`, `proximo_turno_hasta` y un `aviso`: manda la fecha de vencimiento del certificado vigente.
-- El calendario se contrastó con medios y con una búsqueda web; la ficha oficial de ChileAtiende respondió 403 a clientes automáticos y sigue pendiente de confirmación manual.
+- El calendario coincide con el calendario anual de dígitos de prt.cl (página con la leyenda «Contenido actualizado el 08/02/2012»); la ficha de ChileAtiende respondió 403 a clientes automáticos y no se pudo leer.
 - No consulta el estado de la revisión ni el propietario de ningún vehículo.
 
 ## Monto en palabras
