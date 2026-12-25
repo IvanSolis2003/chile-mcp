@@ -24,6 +24,7 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `POST /v1/finiquito/calcular` | cuerpo JSON: ver [docs/finiquito.md](finiquito.md) |
 | `POST /v1/permiso-circulacion/calcular` | cuerpo JSON: `tasacion_fiscal` y `anio` |
 | `GET /v1/revision-tecnica/mes` | `ultimo_digito` y `fecha` opcional |
+| `POST /v1/montos/en-palabras` | cuerpo JSON: `monto` y `moneda` opcional |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -118,6 +119,20 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 - La respuesta trae `mes`, `nombre_mes`, `en_el_mes_asignado`, `proximo_turno_desde`, `proximo_turno_hasta` y un `aviso`: manda la fecha de vencimiento del certificado vigente.
 - El calendario se contrastó con medios y con una búsqueda web; la ficha oficial de ChileAtiende respondió 403 a clientes automáticos y sigue pendiente de confirmación manual.
 - No consulta el estado de la revisión ni el propietario de ningún vehículo.
+
+## Monto en palabras
+
+`monto_en_palabras` escribe un monto entero en español de Chile, con los números en apócope: 1 es «un peso», 21 «veintiún pesos», 101 «ciento un pesos», 21.000 «veintiún mil pesos», 1.000.000 «un millón de pesos» y 1.000.000.000 «mil millones de pesos». Acepta de 1 a 999.999.999.999 en `CLP` (por defecto), `USD` o `EUR`. Usa `POST` porque el monto puede ser privado; el servidor no lo registra.
+
+```
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"monto": 1521000}' \
+  "http://127.0.0.1:8080/v1/montos/en-palabras"
+```
+
+- Devuelve `monto`, `moneda` y `texto`. La conversión es local, sin fuentes externas, así que no depende del Banco Central.
+- No escribe decimales ni centavos, ni UF ni UTM (que son femeninas y exigen otra concordancia). Un monto fuera del rango, con decimales o con otra moneda responde `PARAMETRO_INVALIDO`.
+- Es una conversión de texto, no un documento legal.
 
 ## Errores
 

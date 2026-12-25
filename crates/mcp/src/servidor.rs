@@ -10,7 +10,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra, reajuste por IPC, gratificación legal, permiso de circulación y mes de revisión técnica. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
+const INSTRUCCIONES: &str = "Datos y cálculos de Chile: validación de RUT, indicadores económicos (UF, UTM, dólar, euro, IPC), conversión de montos, feriados, días hábiles, comunas, retención de boletas de honorarios, horas extra, reajuste por IPC, gratificación legal, permiso de circulación, mes de revisión técnica y monto en palabras. Toda respuesta incluye fuente y consultado_en; los errores traen un código estable (RUT_INVALIDO, FECHA_FUERA_DE_RANGO, FUENTE_NO_DISPONIBLE, PARAMETRO_INVALIDO, PARAMETRO_NO_VIGENTE, IPC_NO_PUBLICADO).";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 struct ParametrosRut {
@@ -103,6 +103,14 @@ struct ParametrosPermisoCirculacion {
     tasacion_fiscal: Monto,
     /// Año del permiso, por ejemplo 2026; define la UTM de enero que se usa.
     anio: i32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ParametrosMontoEnPalabras {
+    /// Monto entero de 1 a 999999999999, como número o texto, por ejemplo 1521000.
+    monto: Monto,
+    /// Moneda: CLP (por defecto), USD o EUR.
+    moneda: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -551,6 +559,21 @@ impl<F: FuenteIndicadores + Send + 'static> ServidorChile<F> {
             &parametros.ultimo_digito.como_texto(),
             parametros.fecha.as_deref(),
         ))
+    }
+
+    #[tool(
+        name = "monto_en_palabras",
+        description = "Escribe un monto entero en palabras, en español de Chile y con apócope, por ejemplo 1521000 se escribe \"un millón quinientos veintiún mil pesos\". Acepta de 1 a 999.999.999.999 en CLP (por defecto), USD o EUR; no escribe decimales ni UF. Es una conversión de texto, no un documento legal.",
+        annotations(read_only_hint = true)
+    )]
+    async fn monto_en_palabras(
+        &self,
+        Parameters(parametros): Parameters<ParametrosMontoEnPalabras>,
+    ) -> CallToolResult {
+        responder(
+            self.consultas
+                .monto_en_palabras(&parametros.monto.como_texto(), parametros.moneda.as_deref()),
+        )
     }
 
     #[tool(
