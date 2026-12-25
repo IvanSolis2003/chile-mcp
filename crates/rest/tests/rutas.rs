@@ -670,6 +670,7 @@ fn el_documento_openapi_describe_todas_las_rutas() {
         "/v1/ipc/reajustar",
         "/v1/gratificacion/calcular",
         "/v1/permiso-circulacion/calcular",
+        "/v1/montos/en-palabras",
     ] {
         assert!(
             documento["paths"][ruta]["post"]["requestBody"].is_object(),
@@ -832,6 +833,56 @@ async fn calcular_permiso_circulacion_con_errores() {
     .await;
     assert_eq!(recibido, StatusCode::SERVICE_UNAVAILABLE, "{respuesta}");
     assert_eq!(respuesta["codigo"], "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn monto_en_palabras_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(&base, "/v1/montos/en-palabras", r#"{"monto": 1521000}"#).await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["texto"], "un millón quinientos veintiún mil pesos");
+    assert_eq!(cuerpo["moneda"], "CLP");
+    assert_eq!(cuerpo["monto"], "1521000");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/montos/en-palabras",
+        r#"{"monto": "1", "moneda": "eur"}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["texto"], "un euro");
+}
+
+#[tokio::test]
+async fn monto_en_palabras_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        r#"{"monto": 0}"#,
+        r#"{"monto": 2.5}"#,
+        r#"{"monto": 1000000000000}"#,
+        r#"{"monto": 10, "moneda": "UF"}"#,
+        r#"{"moneda": "CLP"}"#,
+        "no es json",
+    ];
+    for cuerpo in casos {
+        let (estado, respuesta) = enviar(&base, "/v1/montos/en-palabras", cuerpo).await;
+        assert_eq!(estado, StatusCode::BAD_REQUEST, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], "PARAMETRO_INVALIDO", "{cuerpo}");
+        assert!(
+            respuesta["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("chk_"))
+        );
+    }
 }
 
 #[tokio::test]

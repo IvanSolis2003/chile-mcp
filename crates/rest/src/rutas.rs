@@ -15,6 +15,7 @@ use chile_core::gratificacion::CalculoGratificacion;
 use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
+use chile_core::monto_en_palabras::MontoEnPalabras;
 use chile_core::permiso_circulacion::CalculoPermisoCirculacion;
 use chile_core::reajuste::CalculoReajuste;
 use chile_core::recordatorio::Recordatorio;
@@ -167,6 +168,14 @@ pub struct CuerpoPermisoCirculacion {
     tasacion_fiscal: Monto,
     /// Año del permiso; define la UTM de enero que se usa.
     anio: i32,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoMontoEnPalabras {
+    /// Monto entero de 1 a 999999999999, como número o texto.
+    monto: Monto,
+    /// CLP (por defecto), USD o EUR.
+    moneda: Option<String>,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -665,6 +674,29 @@ pub async fn calcular_permiso_circulacion<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/montos/en-palabras",
+    request_body = CuerpoMontoEnPalabras,
+    responses(
+        (status = 200, body = Respuesta<MontoEnPalabras>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO")
+    )
+)]
+pub async fn monto_en_palabras<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoMontoEnPalabras>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => {
+            responder(consultas.monto_en_palabras(&c.monto.como_texto(), c.moneda.as_deref()))
+        }
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con monto y, opcional, moneda",
+        )),
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/revision-tecnica/mes",
     params(ParametrosMesRevision),
@@ -765,6 +797,7 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
             post(calcular_permiso_circulacion::<F>),
         )
         .route("/v1/revision-tecnica/mes", get(consultar_mes_revision::<F>))
+        .route("/v1/montos/en-palabras", post(monto_en_palabras::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))

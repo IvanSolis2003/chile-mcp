@@ -20,6 +20,7 @@ use crate::indicadores::{
     self, Conversion, ErrorIndicador, FuenteIndicadores, Indicador, Lectura, Unidad, ValorIndicador,
 };
 use crate::metricas::Metricas;
+use crate::monto_en_palabras::{self, Moneda, MontoEnPalabras};
 use crate::permiso_circulacion::{self, CalculoPermisoCirculacion, UtmUsada};
 use crate::reajuste::{self, CalculoReajuste};
 use crate::recordatorio::{self, Recordatorio};
@@ -42,6 +43,7 @@ pub const LIMITES_FERIADO_PROPORCIONAL: &str = "EXPERIMENTAL: pendiente de revis
 pub const LIMITES_FINIQUITO: &str = "EXPERIMENTAL: pendiente de revisión por un contador o abogado laboral. Solo el término por necesidades de la empresa (artículo 161) con contrato indefinido iniciado desde el 14-08-1981; no cubre otras causales, trabajadoras de casa particular, obra o faena ni indemnizaciones o topes pactados. La base indemnizatoria se recibe ya calculada y se limita a 90 UF del último día del mes anterior al pago. No descuenta el aporte del empleador al seguro de cesantía, cotizaciones, préstamos ni anticipos. No considera feriados regionales ni comunales. Es una estimación y no reemplaza asesoría.";
 pub const LIMITES_PERMISO_CIRCULACION: &str = "Solo vehículos livianos usados, con la escala progresiva del SII sobre la tasación fiscal en UTM de enero del año. No cubre vehículos nuevos (cálculo proporcional sobre la factura), pesados, eléctricos o híbridos con beneficio, vehículos con liberación aduanera ni pagos atrasados, reajustes o multas. La tasación fiscal se consulta en el SII: esta herramienta no la busca. El redondeo al peso más cercano es una convención propia, porque el SII no declara la regla. Es una estimación del valor base del permiso: el monto final lo fija el municipio y puede incluir otros cobros (por ejemplo el seguro obligatorio).";
 pub const LIMITES_REVISION_TECNICA: &str = "Solo calendario por último dígito de la patente. No consulta el estado de la revisión de ningún vehículo ni pide la patente completa. Manda la fecha de vencimiento del certificado vigente, no el mes. No distingue tipos de vehículo ni plazos de vehículos nuevos. El calendario se contrastó con medios, no con la ficha oficial de ChileAtiende, que no pudo leerse.";
+pub const LIMITES_MONTO_EN_PALABRAS: &str = "Solo enteros de 1 a 999.999.999.999 en CLP, USD o EUR; no escribe decimales ni centavos, ni UF ni UTM. Usa el español de Chile con los números escritos con apócope (un peso, veintiún mil pesos). Es una conversión de texto: no es un documento legal ni reemplaza la revisión de un cheque o contrato.";
 const LIMITES_TERRITORIO: &str = "Códigos y nombres de la planilla CUT 2018 de SUBDERE; las coordenadas son un punto de referencia de Wikidata, no oficial. Puede no reflejar cambios posteriores a 2018.";
 
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
@@ -389,6 +391,26 @@ impl<F: FuenteIndicadores> Consultas<F> {
             LIMITES_REVISION_TECNICA,
             resultado,
         )
+    }
+
+    pub fn monto_en_palabras(
+        &self,
+        monto: &str,
+        moneda: Option<&str>,
+    ) -> Result<Respuesta<MontoEnPalabras>, Fallo> {
+        let resultado = (|| {
+            let monto = leer_monto(monto)?;
+            let moneda = moneda
+                .map(str::parse::<Moneda>)
+                .transpose()?
+                .unwrap_or(Moneda::Clp);
+            Ok(monto_en_palabras::monto_en_palabras(
+                monto,
+                moneda,
+                Utc::now(),
+            )?)
+        })();
+        self.registrar("monto_en_palabras", LIMITES_MONTO_EN_PALABRAS, resultado)
     }
 
     pub fn calcular_gratificacion(

@@ -1,6 +1,6 @@
 # Servidor MCP
 
-Expone dieciocho herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra`, `reajustar_por_ipc`, `calcular_gratificacion`, `crear_recordatorio`, `calcular_feriado_proporcional`, `calcular_finiquito`, `calcular_permiso_circulacion` y `consultar_mes_revision`.
+Expone diecinueve herramientas: `validar_rut`, `obtener_indicador`, `convertir_monto`, `es_feriado`, `listar_feriados`, `es_dia_habil`, `sumar_dias_habiles`, `buscar_comuna`, `listar_comunas`, `calcular_honorarios`, `calcular_hora_extra`, `reajustar_por_ipc`, `calcular_gratificacion`, `crear_recordatorio`, `calcular_feriado_proporcional`, `calcular_finiquito`, `calcular_permiso_circulacion`, `consultar_mes_revision` y `monto_en_palabras`.
 
 Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas incluyen además `check_id` y `limitaciones` (ver [docs/rest.md](rest.md#qué-trae-cada-respuesta)). Los errores llegan con `isError` verdadero y un contenido `{"codigo", "mensaje", "check_id"}` con códigos estables: `RUT_INVALIDO`, `FECHA_FUERA_DE_RANGO`, `FUENTE_NO_DISPONIBLE`, `PARAMETRO_INVALIDO`, `PARAMETRO_NO_VIGENTE`, `IPC_NO_PUBLICADO`.
 
@@ -17,6 +17,8 @@ Toda respuesta incluye `fuente` y `consultado_en`. Las consultas correctas inclu
 `calcular_permiso_circulacion` recibe `tasacion_fiscal` (pesos enteros) y `anio`. Por REST: `POST /v1/permiso-circulacion/calcular`.
 
 `consultar_mes_revision` recibe `ultimo_digito` (0 a 9; nunca la patente completa) y, opcional, `fecha`. Por REST: `GET /v1/revision-tecnica/mes`.
+
+`monto_en_palabras` recibe `monto` (entero de 1 a 999.999.999.999) y, opcional, `moneda` (`CLP` por defecto, `USD` o `EUR`). Por REST: `POST /v1/montos/en-palabras`.
 
 ## Ejecución
 

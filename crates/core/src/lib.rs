@@ -10,6 +10,7 @@ pub mod honorarios;
 pub mod hora_extra;
 pub mod indicadores;
 pub mod metricas;
+pub mod monto_en_palabras;
 pub mod normativa;
 pub mod permiso_circulacion;
 pub mod reajuste;

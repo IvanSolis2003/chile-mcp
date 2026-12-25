@@ -163,7 +163,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_dieciocho_herramientas_con_descripcion() {
+async fn publica_las_diecinueve_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -186,6 +186,7 @@ async fn publica_las_dieciocho_herramientas_con_descripcion() {
             "es_feriado",
             "listar_comunas",
             "listar_feriados",
+            "monto_en_palabras",
             "obtener_indicador",
             "reajustar_por_ipc",
             "sumar_dias_habiles",
@@ -878,6 +879,48 @@ async fn calcular_permiso_circulacion_con_errores() {
     )
     .await;
     assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn monto_en_palabras_escribe_el_monto_en_espanol_de_chile() {
+    let cliente = cliente(true).await;
+    let casos = [
+        (
+            json!({"monto": 1521000}),
+            "un millón quinientos veintiún mil pesos",
+        ),
+        (
+            json!({"monto": "21000", "moneda": "clp"}),
+            "veintiún mil pesos",
+        ),
+        (json!({"monto": 1}), "un peso"),
+        (json!({"monto": 1000000000}), "mil millones de pesos"),
+        (json!({"monto": 2, "moneda": "USD"}), "dos dólares"),
+    ];
+    for (argumentos, esperado) in casos {
+        let resultado = llamar(&cliente, "monto_en_palabras", argumentos).await;
+        let datos = assert_exito(&resultado);
+        assert_eq!(datos["texto"], esperado);
+        assert!(datos["fuente"].is_string());
+        assert!(datos["consultado_en"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn monto_en_palabras_con_errores() {
+    let cliente = cliente(true).await;
+    let casos = [
+        json!({"monto": 0}),
+        json!({"monto": -3}),
+        json!({"monto": 1000000000000_u64}),
+        json!({"monto": "10.5"}),
+        json!({"monto": "mucho"}),
+        json!({"monto": 10, "moneda": "UF"}),
+    ];
+    for argumentos in casos {
+        let resultado = llamar(&cliente, "monto_en_palabras", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
+    }
 }
 
 #[tokio::test]
