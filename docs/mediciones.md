@@ -29,6 +29,39 @@ Los indicadores de esta tabla salen de la caché. La primera consulta de un valo
 
 El límite configurado en `compose.yaml` es de 128 MB.
 
+## Versión 0.3.0
+
+Medido el 2026-12-24 en la misma instancia, con la versión 0.3.0 desplegada. Solo REST: 100 solicitudes seguidas por herramienta, sin errores. La columna 0.2.0 es la medición del mismo día, antes del cambio de versión.
+
+| Herramienta | 0.2.0 p50 | 0.2.0 p95 | 0.3.0 p50 | 0.3.0 p95 |
+| --- | --- | --- | --- | --- |
+| `validar_rut` | 0,6 | 0,8 | 0,6 | 2,4 |
+| `obtener_indicador` | 0,6 | 0,7 | 0,6 | 0,7 |
+| `convertir_monto` | 0,6 | 0,8 | 0,6 | 1,3 |
+| `es_feriado` | 0,6 | 0,7 | 0,6 | 0,8 |
+| `listar_feriados` | 0,6 | 1,3 | 0,6 | 1,3 |
+| `es_dia_habil` | 0,6 | 0,7 | 0,6 | 0,8 |
+| `sumar_dias_habiles` | 0,6 | 0,7 | 0,6 | 0,8 |
+| `buscar_comuna` | 1,0 | 1,2 | 0,9 | 1,1 |
+| `listar_comunas` | 1,0 | 1,5 | 1,0 | 1,2 |
+| `calcular_honorarios` | | | 0,6 | 0,8 |
+| `calcular_hora_extra` | | | 0,6 | 0,8 |
+| `reajustar_por_ipc` | | | 0,6 | 0,8 |
+| `calcular_gratificacion` | | | 0,6 | 1,0 |
+| `crear_recordatorio` | | | 0,6 | 1,5 |
+| `calcular_feriado_proporcional` | | | 0,6 | 0,9 |
+| `calcular_finiquito` | | | 0,7 | 1,0 |
+
+Las calculadoras responden con la misma mediana que las herramientas originales (0,6 a 0,7 ms). El p95 de `validar_rut` subió de 0,8 a 2,4 ms con la mediana igual; es una sola serie de 100 solicitudes en una máquina compartida y no se repitió, así que no se tomó como un cambio real.
+
+| Momento | Memoria del contenedor |
+| --- | --- |
+| En reposo con la 0.2.0 (2 días encendida) | 5,4 MB |
+| En reposo con la 0.3.0 recién desplegada | 5,7 MB |
+| Después de 1.600 solicitudes con la 0.3.0 | 6,0 MB |
+
+La imagen pasó de 162 MB a 164 MB.
+
 ## Cómo se midió
 
 Las solicitudes se hicieron desde la propia máquina hacia el contenedor por la red de Docker, una a la vez y a un ritmo bajo el límite por minuto, con `curl` y su `time_total`. No incluyen la latencia de internet ni la del modelo de IA que use las herramientas.
