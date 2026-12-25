@@ -12,7 +12,7 @@ Los datos que cambian con el tiempo están en `data/`. Esta página dice qué re
 | Abril de 2028 | Cambio de la jornada a 40 horas, desde el 26-04-2028 | `data/normativa/jornada.json` ya lo trae; confirmar que no cambió el cronograma |
 | Cada seis meses | Todas las fuentes de `data/normativa/`: abrir cada `fuente_url`, confirmar el valor y actualizar `verificado_el` | `data/normativa/*.json` |
 | Cada año | Feriados del año siguiente, contrastados con una fuente oficial | `data/feriados/` |
-| Cuando el SII o ChileAtiende cambien el calendario | Mes de revisión técnica por dígito de la patente | `data/normativa/revision_tecnica.json` |
+| Cuando prt.cl o ChileAtiende cambien el calendario | Mes de revisión técnica por dígito de la patente | `data/normativa/revision_tecnica.json` |
 
 ## Qué se rompe si no se revisa
 
@@ -36,6 +36,6 @@ Los datos que cambian con el tiempo están en `data/`. Esta página dice qué re
 - Contrastar con el texto vigente del Código del Trabajo los artículos que usan el feriado proporcional y el finiquito (67, 69, 73, 161, 163 y 172) y revisar si el proyecto de ley que elimina el tope de 330 días (Boletín 17.394-13) avanzó. Está explicado en [docs/finiquito.md](finiquito.md).
 - Revisión de un contador o abogado laboral de `calcular_feriado_proporcional` y `calcular_finiquito`, antes de quitar su marca de experimentales.
 - Resolver con el Ministerio de Salud si se pueden reutilizar los datos de farmacias de turno ([docs/farmacias-de-turno.md](farmacias-de-turno.md)).
-- Confirmar el calendario de revisión técnica en la ficha de ChileAtiende y comparar cinco autos del listado del SII con el permiso que calcula `calcular_permiso_circulacion`.
+- Comparar cinco autos del listado del SII con el permiso que calcula `calcular_permiso_circulacion`. El calendario de revisión técnica coincide con prt.cl; falta contrastarlo con la ficha de ChileAtiende, que responde 403 a lectores automáticos.
 - Cuando se programe `calcular_sueldo_liquido` ([reglas](sueldo-liquido.md)): revisar cada enero los topes imponibles, el ingreso mínimo y la tabla del impuesto único, y cada mes las comisiones de las AFP.
 - Las fuentes de bencina, códigos postales y empresas por RUT están estudiadas en [fuentes-v0.4.md](fuentes-v0.4.md); ninguna está lista.

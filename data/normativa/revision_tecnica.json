@@ -7,10 +7,10 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
-      "nota": "La ficha de ChileAtiende respondió HTTP 403 a clientes automáticos y no se pudo leer; el calendario coincide en varios medios encontrados en una búsqueda web (entre ellos 24horas.cl), con una discrepancia en un sitio menor (calendariochile.com), y sigue pendiente de confirmación en la fuente oficial. Marzo y diciembre no tienen dígito asignado. Dígito 0: febrero."
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
+      "nota": "El calendario coincide, dígito por dígito, con las imágenes del calendario anual de prt.cl (enero 9, febrero 0, marzo y diciembre sin dígito, abril 1 … noviembre 8). Esa página indica «Contenido actualizado el 08/02/2012», y la portada de prt.cl menciona filas preferenciales para los dígitos de diciembre (9) y enero (0), redacción que no se pudo interpretar. La ficha de ChileAtiende respondió HTTP 403 y no se pudo leer. Marzo y diciembre no tienen dígito asignado. Dígito 0: febrero."
     },
     {
       "clave": "mes_digito_1",
@@ -18,9 +18,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 1: abril."
     },
     {
@@ -29,9 +29,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 2: mayo."
     },
     {
@@ -40,9 +40,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 3: junio."
     },
     {
@@ -51,9 +51,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 4: julio."
     },
     {
@@ -62,9 +62,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 5: agosto."
     },
     {
@@ -73,9 +73,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 6: septiembre."
     },
     {
@@ -84,9 +84,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 7: octubre."
     },
     {
@@ -95,9 +95,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 8: noviembre."
     },
     {
@@ -106,9 +106,9 @@
       "unidad": "mes",
       "vigente_desde": null,
       "vigente_hasta": null,
-      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
-      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
-      "verificado_el": "2026-12-24",
+      "norma": "Calendario anual de dígitos de patente publicado por las Plantas de Revisión Técnica (prt.cl)",
+      "fuente_url": "https://www.prt.cl/Paginas/calendario.aspx",
+      "verificado_el": "2026-12-25",
       "nota": "Dígito 9: enero."
     }
   ]
