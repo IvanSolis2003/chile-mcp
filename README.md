@@ -1,6 +1,6 @@
 # chile-mcp
 
-Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles, comunas, retención de honorarios, horas extra, reajuste por IPC, gratificación, feriado proporcional, finiquito y recordatorios de calendario) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
+Datos y cálculos de Chile (RUT, indicadores económicos, feriados, días hábiles, comunas, retención de honorarios, horas extra, reajuste por IPC, gratificación, feriado proporcional, finiquito, recordatorios de calendario, permiso de circulación, mes de revisión técnica y montos en palabras) en un solo servicio escrito en Rust, para que los usen asistentes de IA mediante el protocolo [MCP](https://modelcontextprotocol.io) y flujos de automatización mediante REST.
 
 Cada respuesta indica su **fuente**, cuándo se consultó, un identificador de consulta (`check_id`) y las limitaciones de esa fuente.
 
@@ -32,8 +32,13 @@ Cada respuesta indica su **fuente**, cuándo se consultó, un identificador de c
 | `crear_recordatorio` | `POST /v1/recordatorios/crear` | Evento de calendario (.ics) para un vencimiento, con ajuste al día hábil |
 | `calcular_feriado_proporcional` | `POST /v1/feriado-proporcional/calcular` | **Experimental.** Feriado proporcional al término del contrato |
 | `calcular_finiquito` | `POST /v1/finiquito/calcular` | **Experimental.** Finiquito por necesidades de la empresa |
+| `calcular_permiso_circulacion` | `POST /v1/permiso-circulacion/calcular` | Permiso de circulación según la escala del SII, a partir de la tasación fiscal y la UTM de enero |
+| `consultar_mes_revision` | `GET /v1/revision-tecnica/mes` | Mes de la revisión técnica según el último dígito de la patente |
+| `monto_en_palabras` | `POST /v1/montos/en-palabras` | Escribe un monto entero en palabras, en pesos, dólares o euros |
 
 Los cálculos de feriados y días hábiles son orientativos: no consideran feriados regionales ni comunales y no son asesoría legal.
+
+Las herramientas de vehículos no piden la patente completa ni datos del propietario: `consultar_mes_revision` recibe solo el último dígito, y el servicio no consulta multas ni el estado de la revisión.
 
 Las calculadoras reciben montos de personas, por eso usan `POST` con un cuerpo JSON y el servidor no los registra. Cada una entrega el desglose paso a paso, la norma y la fuente de cada parámetro (en `data/normativa/`) y sus limitaciones. `calcular_feriado_proporcional` y `calcular_finiquito` son **experimentales** hasta que las revise un contador o abogado laboral ([reglas y fuentes](docs/finiquito.md)). El núcleo también se compila a WebAssembly para usarlo en una página web ([detalle](docs/wasm.md)).
 
@@ -44,10 +49,10 @@ Los indicadores usan la [API del Banco Central de Chile](https://si3.bcentral.cl
 ### Con Docker
 
 ```bash
-docker build -t chile-mcp:0.3.0 .
+docker build -t chile-mcp:0.4.0 .
 export CHILE_MCP_TOKEN="$(openssl rand -hex 32)"
 export BDE_TOKEN="<token del Banco Central>"
-docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.3.0
+docker run -d -p 127.0.0.1:8080:8080 -e CHILE_MCP_TOKEN -e BDE_TOKEN chile-mcp:0.4.0
 ```
 
 Para dejarlo junto a n8n en la misma red de Docker, usa [`compose.yaml`](compose.yaml); los pasos están en [docs/mcp.md](docs/mcp.md#desplegar-con-docker-junto-a-n8n).
@@ -97,7 +102,7 @@ claude mcp add --transport http chile http://127.0.0.1:8080/mcp --header "Author
   "mcpServers": {
     "chile": {
       "command": "docker",
-      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.3.0", "stdio"],
+      "args": ["run", "-i", "--rm", "-e", "BDE_TOKEN", "chile-mcp:0.4.0", "stdio"],
       "env": { "BDE_TOKEN": "<token del Banco Central>" }
     }
   }
