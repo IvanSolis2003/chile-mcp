@@ -658,6 +658,7 @@ fn el_documento_openapi_describe_todas_las_rutas() {
         "/v1/dias-habiles/sumar",
         "/v1/comunas/buscar",
         "/v1/comunas",
+        "/v1/revision-tecnica/mes",
         "/metrics",
         "/health",
     ] {
@@ -668,6 +669,7 @@ fn el_documento_openapi_describe_todas_las_rutas() {
         "/v1/horas-extra/calcular",
         "/v1/ipc/reajustar",
         "/v1/gratificacion/calcular",
+        "/v1/permiso-circulacion/calcular",
     ] {
         assert!(
             documento["paths"][ruta]["post"]["requestBody"].is_object(),
@@ -747,6 +749,130 @@ async fn crear_recordatorio_con_errores() {
                 .is_some_and(|id| id.starts_with("chk_"))
         );
         assert!(!respuesta["mensaje"].as_str().unwrap().contains("Secreto"));
+    }
+}
+
+#[tokio::test]
+async fn calcular_permiso_circulacion_por_post() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/permiso-circulacion/calcular",
+        r#"{"tasacion_fiscal": 100000, "anio": 2026}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["permiso"], "1460");
+    assert_eq!(cuerpo["minimo_aplicado"], false);
+    assert_eq!(cuerpo["utm"]["valor"], "900");
+    assert_eq!(cuerpo["utm"]["fecha"], "2026-01-01");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+
+    let (estado, cuerpo) = enviar(
+        &base,
+        "/v1/permiso-circulacion/calcular",
+        r#"{"tasacion_fiscal": "10000", "anio": 2026}"#,
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["permiso"], "450");
+    assert_eq!(cuerpo["minimo_aplicado"], true);
+}
+
+#[tokio::test]
+async fn calcular_permiso_circulacion_con_errores() {
+    let base = levantar(true).await;
+    let casos = [
+        (
+            r#"{"tasacion_fiscal": 0, "anio": 2026}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"tasacion_fiscal": 100000}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"tasacion_fiscal": 100000, "anio": 1900}"#,
+            StatusCode::BAD_REQUEST,
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            r#"{"tasacion_fiscal": 100000, "anio": 2025}"#,
+            StatusCode::NOT_FOUND,
+            "PARAMETRO_NO_VIGENTE",
+        ),
+        ("no es json", StatusCode::BAD_REQUEST, "PARAMETRO_INVALIDO"),
+    ];
+    for (cuerpo, estado, codigo) in casos {
+        let (recibido, respuesta) = enviar(&base, "/v1/permiso-circulacion/calcular", cuerpo).await;
+        assert_eq!(recibido, estado, "{cuerpo}: {respuesta}");
+        assert_eq!(respuesta["codigo"], codigo, "{cuerpo}");
+        assert!(
+            respuesta["check_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("chk_"))
+        );
+    }
+
+    let sin_fuente = levantar(false).await;
+    let (recibido, respuesta) = enviar(
+        &sin_fuente,
+        "/v1/permiso-circulacion/calcular",
+        r#"{"tasacion_fiscal": 100000, "anio": 2026}"#,
+    )
+    .await;
+    assert_eq!(recibido, StatusCode::SERVICE_UNAVAILABLE, "{respuesta}");
+    assert_eq!(respuesta["codigo"], "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn consultar_mes_revision_por_get() {
+    let base = levantar(true).await;
+    let (estado, cuerpo) = pedir(
+        &base,
+        "/v1/revision-tecnica/mes?ultimo_digito=4&fecha=2026-04-10",
+    )
+    .await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["nombre_mes"], "julio");
+    assert_eq!(cuerpo["en_el_mes_asignado"], false);
+    assert_eq!(cuerpo["proximo_turno_desde"], "2026-07-01");
+    assert_eq!(cuerpo["proximo_turno_hasta"], "2026-07-31");
+    assert!(cuerpo["fuente"].is_string());
+    assert!(cuerpo["consultado_en"].is_string());
+    assert!(
+        cuerpo["check_id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("chk_"))
+    );
+    assert!(cuerpo["limitaciones"].is_string());
+
+    let (estado, cuerpo) = pedir(&base, "/v1/revision-tecnica/mes?ultimo_digito=2").await;
+    assert_eq!(estado, StatusCode::OK, "{cuerpo}");
+    assert_eq!(cuerpo["nombre_mes"], "mayo");
+}
+
+#[tokio::test]
+async fn consultar_mes_revision_con_errores() {
+    let base = levantar(true).await;
+    for ruta in [
+        "/v1/revision-tecnica/mes?ultimo_digito=12",
+        "/v1/revision-tecnica/mes?ultimo_digito=x",
+        "/v1/revision-tecnica/mes?ultimo_digito=3&fecha=ayer",
+        "/v1/revision-tecnica/mes",
+    ] {
+        let (estado, cuerpo) = pedir(&base, ruta).await;
+        assert_eq!(estado, StatusCode::BAD_REQUEST, "{ruta}: {cuerpo}");
+        assert_eq!(cuerpo["codigo"], "PARAMETRO_INVALIDO", "{ruta}");
     }
 }
 

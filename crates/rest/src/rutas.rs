@@ -15,8 +15,10 @@ use chile_core::gratificacion::CalculoGratificacion;
 use chile_core::honorarios::CalculoHonorarios;
 use chile_core::hora_extra::CalculoHoraExtra;
 use chile_core::indicadores::{Conversion, FuenteIndicadores, ValorIndicador};
+use chile_core::permiso_circulacion::CalculoPermisoCirculacion;
 use chile_core::reajuste::CalculoReajuste;
 use chile_core::recordatorio::Recordatorio;
+use chile_core::revision_tecnica::ConsultaMesRevision;
 use chile_core::rut::ValidacionRut;
 use chile_core::territorio::{BusquedaComunas, ListaComunas};
 use serde::{Deserialize, Serialize};
@@ -157,6 +159,23 @@ pub struct CuerpoGratificacion {
     remuneraciones_anuales: Option<Monto>,
     /// Modalidad anual: año de la gratificación.
     anio: Option<i32>,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct CuerpoPermisoCirculacion {
+    /// Tasación fiscal del vehículo en pesos enteros, como número o texto.
+    tasacion_fiscal: Monto,
+    /// Año del permiso; define la UTM de enero que se usa.
+    anio: i32,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosMesRevision {
+    /// Último dígito de la patente, de 0 a 9. No envíes la patente completa.
+    ultimo_digito: String,
+    /// Fecha de referencia en formato AAAA-MM-DD. Si se omite, se usa hoy en Chile.
+    fecha: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -619,6 +638,52 @@ pub async fn crear_recordatorio<F: FuenteIndicadores>(
 }
 
 #[utoipa::path(
+    post,
+    path = "/v1/permiso-circulacion/calcular",
+    request_body = CuerpoPermisoCirculacion,
+    responses(
+        (status = 200, body = Respuesta<CalculoPermisoCirculacion>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO"),
+        (status = 404, body = Fallo, description = "PARAMETRO_NO_VIGENTE: la UTM de enero no está publicada o no hay escala para el año"),
+        (status = 503, body = Fallo, description = "FUENTE_NO_DISPONIBLE")
+    )
+)]
+pub async fn calcular_permiso_circulacion<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    cuerpo: Result<Json<CuerpoPermisoCirculacion>, JsonRejection>,
+) -> Response {
+    match cuerpo {
+        Ok(Json(c)) => responder(
+            consultas
+                .calcular_permiso_circulacion(&c.tasacion_fiscal.como_texto(), c.anio)
+                .await,
+        ),
+        Err(_) => rechazo(Fallo::parametro_invalido(
+            "el cuerpo debe ser un JSON con tasacion_fiscal y anio",
+        )),
+    }
+}
+
+#[utoipa::path(
+    get,
+    path = "/v1/revision-tecnica/mes",
+    params(ParametrosMesRevision),
+    responses(
+        (status = 200, body = Respuesta<ConsultaMesRevision>),
+        (status = 400, body = Fallo, description = "PARAMETRO_INVALIDO")
+    )
+)]
+pub async fn consultar_mes_revision<F: FuenteIndicadores>(
+    State(consultas): Estado<F>,
+    parametros: Parametros<ParametrosMesRevision>,
+) -> Response {
+    match leer(parametros) {
+        Ok(p) => responder(consultas.consultar_mes_revision(&p.ultimo_digito, p.fecha.as_deref())),
+        Err(respuesta) => respuesta,
+    }
+}
+
+#[utoipa::path(
     get,
     path = "/v1/comunas/buscar",
     params(ParametrosTexto),
@@ -695,6 +760,11 @@ pub fn router_rest<F: FuenteIndicadores + Send + 'static>(consultas: Arc<Consult
         )
         .route("/v1/finiquito/calcular", post(calcular_finiquito::<F>))
         .route("/v1/recordatorios/crear", post(crear_recordatorio::<F>))
+        .route(
+            "/v1/permiso-circulacion/calcular",
+            post(calcular_permiso_circulacion::<F>),
+        )
+        .route("/v1/revision-tecnica/mes", get(consultar_mes_revision::<F>))
         .route("/v1/comunas/buscar", get(buscar_comuna::<F>))
         .route("/v1/comunas", get(listar_comunas::<F>))
         .route("/metrics", get(metricas::<F>))

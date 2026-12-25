@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;
 
-const ARCHIVOS: [(&str, &str); 5] = [
+const ARCHIVOS: [(&str, &str); 7] = [
     (
         "honorarios",
         include_str!("../../../data/normativa/honorarios.json"),
@@ -27,6 +27,14 @@ const ARCHIVOS: [(&str, &str); 5] = [
         "feriado",
         include_str!("../../../data/normativa/feriado.json"),
     ),
+    (
+        "permiso_circulacion",
+        include_str!("../../../data/normativa/permiso_circulacion.json"),
+    ),
+    (
+        "revision_tecnica",
+        include_str!("../../../data/normativa/revision_tecnica.json"),
+    ),
 ];
 
 static DATOS: LazyLock<Result<Vec<ArchivoTema>, ErrorNormativa>> = LazyLock::new(|| {
@@ -46,6 +54,8 @@ pub enum Tema {
     IngresoMinimo,
     Indemnizaciones,
     Feriado,
+    PermisoCirculacion,
+    RevisionTecnica,
 }
 
 impl Tema {
@@ -56,6 +66,8 @@ impl Tema {
             Self::IngresoMinimo => "ingreso_minimo",
             Self::Indemnizaciones => "indemnizaciones",
             Self::Feriado => "feriado",
+            Self::PermisoCirculacion => "permiso_circulacion",
+            Self::RevisionTecnica => "revision_tecnica",
         }
     }
 }

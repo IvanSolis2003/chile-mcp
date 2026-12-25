@@ -22,6 +22,8 @@ El mismo proceso que atiende MCP (`chile-server http`) publica la API REST. Las 
 | `POST /v1/recordatorios/crear` | cuerpo JSON: `titulo`, `fecha`, `dias_aviso`, `ajuste`, `descripcion` opcional |
 | `POST /v1/feriado-proporcional/calcular` | cuerpo JSON: `fecha_termino`, `meses`, `dias`, `remuneracion_diaria`, `dias_feriado_anual` y `feriado_pendiente` opcionales |
 | `POST /v1/finiquito/calcular` | cuerpo JSON: ver [docs/finiquito.md](finiquito.md) |
+| `POST /v1/permiso-circulacion/calcular` | cuerpo JSON: `tasacion_fiscal` y `anio` |
+| `GET /v1/revision-tecnica/mes` | `ultimo_digito` y `fecha` opcional |
 | `GET /metrics` | contadores por herramienta y por fuente, en formato Prometheus |
 | `GET /health` | sin token |
 | `GET /openapi.json` | sin token |
@@ -95,6 +97,27 @@ curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/js
 - Finiquito: solo término por necesidades de la empresa. Exige `fecha_inicio`, `fecha_termino`, `fecha_pago`, `base_indemnizatoria`, `aviso_30_dias`, `causal`, `tipo_contrato`, `trabajadora_casa_particular` e `indemnizacion_pactada`; `feriado` y `remuneraciones_pendientes` son opcionales. Devuelve cada componente por separado (`indemnizacion_anios_servicio`, `indemnizacion_aviso_previo`, `feriado`, `remuneraciones_pendientes`) y el `total`, la UF usada y el `desglose`.
 - La UF es la del último día del mes anterior a `fecha_pago`, que sale del Banco Central. Si no está disponible responde `FUENTE_NO_DISPONIBLE`.
 - Rechaza con `PARAMETRO_INVALIDO` las otras causales, los contratos anteriores al 14-08-1981, las trabajadoras de casa particular, la obra o faena y los topes pactados; sin feriados cargados para las fechas responde `FECHA_FUERA_DE_RANGO`.
+
+## Vehículos
+
+`calcular_permiso_circulacion` calcula el permiso de un vehículo liviano usado con la escala del SII, que es progresiva y acumulativa: cada tasa se aplica solo a la parte de la tasación fiscal que cae en su tramo (1 % hasta 60 UTM, 2 % hasta 120, 3 % hasta 250, 4 % hasta 400 y 4,5 % sobre 400), con la UTM de enero del año y un mínimo de media UTM. La escala está en `data/normativa/permiso_circulacion.json`. Usa `POST`.
+
+```
+curl -X POST -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
+  -d '{"tasacion_fiscal": 8000000, "anio": 2026}' \
+  "http://127.0.0.1:8080/v1/permiso-circulacion/calcular"
+```
+
+- Devuelve `permiso`, `tasacion_en_utm`, la `utm` usada (valor, fecha y fuente), `minimo_aplicado` y el `desglose` con cada tramo. Con la UTM de enero de 2026 ($69.751), una tasación de $8.000.000 da $118.149.
+- El redondeo al peso más cercano se aplica solo al final y es una convención propia: el SII no declara la regla.
+- Si la UTM de enero aún no está publicada, o no hay escala verificada para el año (hay desde 2026), responde `PARAMETRO_NO_VIGENTE`; si el Banco Central no responde, `FUENTE_NO_DISPONIBLE`.
+- No cubre vehículos nuevos, pesados, eléctricos o híbridos con beneficio, liberación aduanera ni pagos atrasados. La tasación fiscal se consulta en el SII.
+
+`consultar_mes_revision` entrega el mes de la revisión técnica según el último dígito de la patente (9 enero, 0 febrero, 1 abril, 2 mayo, 3 junio, 4 julio, 5 agosto, 6 septiembre, 7 octubre y 8 noviembre; marzo y diciembre no tienen dígito) y el próximo turno desde `fecha`, que por defecto es hoy en Chile. Solo recibe el último dígito: nunca pidas ni envíes la patente completa.
+
+- La respuesta trae `mes`, `nombre_mes`, `en_el_mes_asignado`, `proximo_turno_desde`, `proximo_turno_hasta` y un `aviso`: manda la fecha de vencimiento del certificado vigente.
+- El calendario se contrastó con medios y con una búsqueda web; la ficha oficial de ChileAtiende respondió 403 a clientes automáticos y sigue pendiente de confirmación manual.
+- No consulta el estado de la revisión ni el propietario de ningún vehículo.
 
 ## Errores
 

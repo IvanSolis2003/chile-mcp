@@ -1,0 +1,115 @@
+{
+  "tema": "revision_tecnica",
+  "parametros": [
+    {
+      "clave": "mes_digito_0",
+      "valor": "2",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "La ficha de ChileAtiende respondió HTTP 403 a clientes automáticos y no se pudo leer; el calendario coincide en varios medios encontrados en una búsqueda web (entre ellos 24horas.cl), con una discrepancia en un sitio menor (calendariochile.com), y sigue pendiente de confirmación en la fuente oficial. Marzo y diciembre no tienen dígito asignado. Dígito 0: febrero."
+    },
+    {
+      "clave": "mes_digito_1",
+      "valor": "4",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 1: abril."
+    },
+    {
+      "clave": "mes_digito_2",
+      "valor": "5",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 2: mayo."
+    },
+    {
+      "clave": "mes_digito_3",
+      "valor": "6",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 3: junio."
+    },
+    {
+      "clave": "mes_digito_4",
+      "valor": "7",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 4: julio."
+    },
+    {
+      "clave": "mes_digito_5",
+      "valor": "8",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 5: agosto."
+    },
+    {
+      "clave": "mes_digito_6",
+      "valor": "9",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 6: septiembre."
+    },
+    {
+      "clave": "mes_digito_7",
+      "valor": "10",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 7: octubre."
+    },
+    {
+      "clave": "mes_digito_8",
+      "valor": "11",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 8: noviembre."
+    },
+    {
+      "clave": "mes_digito_9",
+      "valor": "1",
+      "unidad": "mes",
+      "vigente_desde": null,
+      "vigente_hasta": null,
+      "norma": "Calendario de revisión técnica por último dígito de la patente (Ministerio de Transportes y Telecomunicaciones)",
+      "fuente_url": "https://www.chileatiende.gob.cl/fichas/23978",
+      "verificado_el": "2026-12-24",
+      "nota": "Dígito 9: enero."
+    }
+  ]
+}

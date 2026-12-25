@@ -1,0 +1,113 @@
+{
+  "tema": "permiso_circulacion",
+  "parametros": [
+    {
+      "clave": "limite_tramo_1",
+      "valor": "60",
+      "unidad": "utm",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Escala progresiva y acumulativa: cada tasa se aplica solo a la parte de la tasación fiscal que cae en su tramo. El SII no indica desde cuándo rige; se verificó la escala vigente en 2026 (ficha actualizada el 06-05-2026)."
+    },
+    {
+      "clave": "limite_tramo_2",
+      "valor": "120",
+      "unidad": "utm",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24"
+    },
+    {
+      "clave": "limite_tramo_3",
+      "valor": "250",
+      "unidad": "utm",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "La ficha del SII escribe «250 UTMM», un error de tipeo de la fuente."
+    },
+    {
+      "clave": "limite_tramo_4",
+      "valor": "400",
+      "unidad": "utm",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24"
+    },
+    {
+      "clave": "tasa_tramo_1",
+      "valor": "0.01",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Sobre la parte de la tasación que no excede de 60 UTM."
+    },
+    {
+      "clave": "tasa_tramo_2",
+      "valor": "0.02",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Sobre la parte que excede de 60 UTM y no sobrepasa 120 UTM."
+    },
+    {
+      "clave": "tasa_tramo_3",
+      "valor": "0.03",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Sobre la parte que excede de 120 UTM y no sobrepasa 250 UTM."
+    },
+    {
+      "clave": "tasa_tramo_4",
+      "valor": "0.04",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Sobre la parte que excede de 250 UTM y no sobrepasa 400 UTM."
+    },
+    {
+      "clave": "tasa_tramo_5",
+      "valor": "0.045",
+      "unidad": "fraccion",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/preguntas_frecuentes/tasac_fiscal_vehiculos/001_170_5079.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "Sobre la parte que excede de 400 UTM."
+    },
+    {
+      "clave": "minimo",
+      "valor": "0.5",
+      "unidad": "utm",
+      "vigente_desde": "2026-01-01",
+      "vigente_hasta": null,
+      "norma": "Escala del permiso de circulación publicada por el SII (la fuente no cita la norma legal)",
+      "fuente_url": "https://www.sii.cl/noticias/2026/220126noti01pcr.htm",
+      "verificado_el": "2026-12-24",
+      "nota": "«No podrá ser inferior a media UTM» (ficha del SII). La noticia del 22-01-2026 informa un mínimo de $34.876 para 2026; con la UTM de enero de 2026 ($69.751) media UTM es $34.875,5, que redondeado al peso da esa cifra."
+    }
+  ]
+}

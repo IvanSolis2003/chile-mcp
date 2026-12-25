@@ -163,7 +163,7 @@ fn assert_error<'a>(resultado: &'a CallToolResult, codigo: &str) -> &'a Value {
 }
 
 #[tokio::test]
-async fn publica_las_dieciseis_herramientas_con_descripcion() {
+async fn publica_las_dieciocho_herramientas_con_descripcion() {
     let cliente = cliente(true).await;
     let herramientas = cliente.list_all_tools().await.unwrap();
 
@@ -178,6 +178,8 @@ async fn publica_las_dieciseis_herramientas_con_descripcion() {
             "calcular_gratificacion",
             "calcular_honorarios",
             "calcular_hora_extra",
+            "calcular_permiso_circulacion",
+            "consultar_mes_revision",
             "convertir_monto",
             "crear_recordatorio",
             "es_dia_habil",
@@ -805,6 +807,129 @@ async fn crear_recordatorio_con_errores() {
     for (argumentos, codigo) in casos {
         let resultado = llamar(&cliente, "crear_recordatorio", argumentos.clone()).await;
         assert_error(&resultado, codigo);
+    }
+}
+
+#[tokio::test]
+async fn calcular_permiso_circulacion_aplica_la_escala_por_tramos() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_permiso_circulacion",
+        json!({"tasacion_fiscal": 8000000, "anio": 2026}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["permiso"], "118600");
+    assert_eq!(datos["minimo_aplicado"], false);
+    assert_eq!(datos["utm"]["valor"], "69000");
+    assert_eq!(datos["utm"]["fecha"], "2026-01-01");
+    assert_eq!(datos["anio"], 2026);
+    assert!(datos["desglose"]["pasos"].as_array().unwrap().len() >= 5);
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn calcular_permiso_circulacion_con_el_minimo_y_texto() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "calcular_permiso_circulacion",
+        json!({"tasacion_fiscal": "1000000", "anio": 2026}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["permiso"], "34500");
+    assert_eq!(datos["minimo_aplicado"], true);
+}
+
+#[tokio::test]
+async fn calcular_permiso_circulacion_con_errores() {
+    let cliente = cliente(true).await;
+    let casos = [
+        (
+            json!({"tasacion_fiscal": 0, "anio": 2026}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"tasacion_fiscal": "mucho", "anio": 2026}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"tasacion_fiscal": 5000000, "anio": 1900}),
+            "PARAMETRO_INVALIDO",
+        ),
+        (
+            json!({"tasacion_fiscal": 5000000, "anio": 2025}),
+            "PARAMETRO_NO_VIGENTE",
+        ),
+    ];
+    for (argumentos, codigo) in casos {
+        let resultado = llamar(&cliente, "calcular_permiso_circulacion", argumentos).await;
+        assert_error(&resultado, codigo);
+    }
+
+    let sin_fuente = self::cliente(false).await;
+    let resultado = llamar(
+        &sin_fuente,
+        "calcular_permiso_circulacion",
+        json!({"tasacion_fiscal": 5000000, "anio": 2026}),
+    )
+    .await;
+    assert_error(&resultado, "FUENTE_NO_DISPONIBLE");
+}
+
+#[tokio::test]
+async fn consultar_mes_revision_entrega_el_mes_y_el_proximo_turno() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "consultar_mes_revision",
+        json!({"ultimo_digito": 9, "fecha": "2026-12-24"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["mes"], 1);
+    assert_eq!(datos["nombre_mes"], "enero");
+    assert_eq!(datos["en_el_mes_asignado"], false);
+    assert_eq!(datos["proximo_turno_desde"], "2027-01-01");
+    assert_eq!(datos["proximo_turno_hasta"], "2027-01-31");
+    assert!(
+        datos["aviso"]
+            .as_str()
+            .is_some_and(|aviso| aviso.contains("vencimiento del certificado"))
+    );
+    assert!(datos["fuente"].is_string());
+    assert!(datos["consultado_en"].is_string());
+}
+
+#[tokio::test]
+async fn consultar_mes_revision_acepta_el_digito_como_texto_y_fecha_por_defecto() {
+    let cliente = cliente(true).await;
+    let resultado = llamar(
+        &cliente,
+        "consultar_mes_revision",
+        json!({"ultimo_digito": "0"}),
+    )
+    .await;
+    let datos = assert_exito(&resultado);
+    assert_eq!(datos["nombre_mes"], "febrero");
+    assert!(datos["proximo_turno_desde"].is_string());
+}
+
+#[tokio::test]
+async fn consultar_mes_revision_con_errores() {
+    let cliente = cliente(true).await;
+    let casos = [
+        json!({"ultimo_digito": 10}),
+        json!({"ultimo_digito": "ab"}),
+        json!({"ultimo_digito": "-1"}),
+        json!({"ultimo_digito": 5, "fecha": "24-12-2026"}),
+    ];
+    for argumentos in casos {
+        let resultado = llamar(&cliente, "consultar_mes_revision", argumentos).await;
+        assert_error(&resultado, "PARAMETRO_INVALIDO");
     }
 }
 
